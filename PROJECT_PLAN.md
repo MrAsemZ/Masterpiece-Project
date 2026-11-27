@@ -1,0 +1,152 @@
+\# Rasin: Project Plan
+
+
+
+\## What Rasin is
+
+An AI bookkeeping SaaS for US freelancers and small businesses.
+
+The user uploads a bank CSV. The AI suggests a category for each
+
+transaction with a confidence score. The user approves (or changes) each
+
+one. Approved transactions feed double-entry books and a federal tax
+
+estimate (single filer, federal only, estimate not tax advice).
+
+Plan: $19.99/month. No bank connection; the AI sees only date,
+
+description, merchant and amount.
+
+
+
+\## Stack
+
+\- api/: Laravel 13, MySQL (rasinmvp), Sanctum cookie login, Fortify
+
+\- rasinmvp-web/: React 19 + TypeScript + Vite, axios
+
+\- design refrence/: old static HTML site (copy, numbers, flow, colors
+
+&#x20; carry over to the React redesign)
+
+\- Tests: PHPUnit on a separate MySQL DB (rasinmvp\_test, set in
+
+&#x20; phpunit.xml, never in .env)
+
+
+
+\## Decisions made
+
+\- Separate Laravel API + React app, cookie auth (no API tokens)
+
+\- Money = integer cents; transactions amount signed (negative = out)
+
+\- Admin = users.is\_admin flag, set only by AdminSeeder (ADMIN\_EMAIL/
+
+&#x20; ADMIN\_PASSWORD in .env), never via registration
+
+\- Admin sees everything: users, subscriptions, transactions, AI data, logs
+
+\- Everything is logged in audit\_log (append-only via MySQL triggers)
+
+\- View as user (impersonation): read-only by default, fully logged
+
+\- AI accuracy score = % of AI suggestions approved without category change
+
+&#x20; (overall, per model, per confidence bucket)
+
+\- "No category" = transactions.category\_id NULL
+
+\- Account deletion = anonymize user, keep ledger rows
+
+\- Duplicate protection: fingerprint includes occurrence index
+
+\- Fortify: registration, password reset, profile/password updates only;
+
+&#x20; passkeys and two-factor off
+
+\- Categories: system categories have `user_id NULL` and are visible to all; custom categories are owned by a user and may be created by the user or the AI. The `is_reviewed` flag tracks review; the AI only picks the kind. Chart of accounts is per user.
+
+
+
+\## Status
+
+DONE
+
+\- \[x] API + React connection, cookie login
+
+\- \[x] 12-table schema, migrate:fresh passes, append-only triggers
+
+\- \[x] Registration with business\_name
+
+\- \[x] Audit logging, suspend, admin middleware, impersonation, AI accuracy endpoint
+\- \[x] 18 categories seeded, admin seeded, 15 tests passing
+\- \[x] Admin dashboard front end in rasinmvp-web; API gaps documented
+\- \[x] Admin dashboard visual/interaction polish: responsive screens, URL-backed state, accessibility/safety states, and frontend QA
+\- \[x] Admin settings popover, shortcut registry, responsive user table, and audit user picker
+
+PENDING DECISIONS
+
+\- \[ ] Final category list (18 now; Bank interest removed, no replacement;
+
+&#x20;     open: transfers, Owner's draw rename, equipment, taxes/licenses,
+
+&#x20;     vehicle %)
+
+
+
+
+\## Roadmap
+
+1\. Admin dashboard UI is complete, including settings/shortcuts and audit user lookup. Remaining dashboard data/actions are explicitly marked waiting for API; implement missing endpoints only after confirming which Admin/* endpoints are user-authored.
+
+2\. API endpoint list (written in chat, saved here)
+
+3\. Build user API: import CSV, review queue (approve/change category),
+
+&#x20;  transactions, rules, chart of accounts, tax estimate + payments,
+
+&#x20;  AI assistant chat, dashboard, self-service account deletion
+
+4\. AI integration (categorization + chat), logged to audit\_log
+
+5\. Stripe subscriptions + billing state in admin
+
+6\. React redesign (keep colors): admin dashboard screens complete; next: new-user dashboard + import, Review
+
+&#x20;  Queue, then the rest; admin screens; impersonation banner
+
+7\. Accessibility and safety pass (confirmations, labels, Esc, mobile nav)
+
+8\. Pre-launch: tighten CORS (currently \*), legal pages review by a lawyer,
+
+&#x20;  tax percentages reviewed by a tax professional, confirm AI provider
+
+&#x20;  terms (no training on user data), analytics decision
+
+
+
+Money counting and tax calculation: written by the user by hand, do not implement.
+
+
+\## Code style
+
+draft: the user will correct it
+
+\- Keep controllers focused on HTTP handling; put reusable/business logic in services or other dedicated classes.
+\- Validate request input before acting; use Laravel validation rules and return validation errors through Laravel's standard behavior.
+\- Return JSON with `response()->json(...)`, using `JsonResponse` return types where appropriate; use clear keyed response objects.
+\- Use singular PascalCase class names, camelCase methods/variables, and snake_case database/JSON fields. Admin controllers live under `App\Http\Controllers\Admin`; user API controllers live under `App\Http\Controllers\Api`.
+\- Log meaningful reads and writes with `app(AuditLogger::class)->log(...)`, including an action name, subject/changed values, actor details when needed, and the request.
+
+\## Rules for the AI agent
+
+\- Read this file first; update Status after each finished task
+
+\- No git/branch/commit steps
+
+\- Plan first and wait for approval before destructive commands
+
+\- Never touch rasinmvp from tests; never print secrets
+

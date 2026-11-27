@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rasin - Help</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/base.css">
+  <link rel="stylesheet" href="../../css/layout.css">
+  <link rel="stylesheet" href="../../css/components.css">
+</head>
+<body>
+
+  <!-- SIDEBAR START: identical on every app page; only the "active" class moves. -->
+  <aside class="sidebar">
+    <div>
+      <a href="dashboard.html" class="sidebar-logo"><span class="logo-mark">R</span>Rasin</a>
+      <nav class="nav">
+        <a href="dashboard.html"><span class="material-symbols-outlined">dashboard</span>Dashboard</a>
+        <a href="import.html"><span class="material-symbols-outlined">cloud_upload</span>Import</a>
+        <a href="review-queue.html"><span class="material-symbols-outlined">fact_check</span>Review Queue<span class="count">12</span></a>
+        <a href="transactions.html"><span class="material-symbols-outlined">receipt_long</span>Transactions</a>
+        <a href="tax-estimate.html"><span class="material-symbols-outlined">account_balance</span>Tax Estimate</a>
+        <a href="ai-assistant.html" class="active"><span class="material-symbols-outlined">smart_toy</span>AI Assistant</a>
+        <p class="nav-label">Advanced</p>
+        <a href="chart-of-accounts.html"><span class="material-symbols-outlined">account_tree</span>Chart of Accounts</a>
+      </nav>
+    </div>
+    <div>
+      <p class="sidebar-note">AI suggests. You approve.</p>
+      <nav class="nav quiet">
+        <a href="profile.html"><span class="material-symbols-outlined">person</span>Profile</a>
+        <a href="help.html" class="active"><span class="material-symbols-outlined">help</span>Help</a>
+        <a href="../../index.html"><span class="material-symbols-outlined">logout</span>Log out</a>
+        <!-- Laravel: POST /logout -->
+      </nav>
+      <a href="profile.html" class="user-link">
+        <span class="avatar">MC</span>
+        <div><strong>Maya Chen</strong><span>Freelancer</span></div>
+      </a>
+    </div>
+  </aside>
+  <!-- SIDEBAR END -->
+
+  <main class="app-main">
+    <div class="content">
+      <header class="page-header"><h1>Help</h1></header>
+
+      <section class="card prose">
+        <h2>How Rasin works</h2>
+        <ol>
+          <li>Upload a bank CSV.</li>
+          <li>AI suggests a category for each transaction.</li>
+          <li>You approve, and your tax estimate updates.</li>
+        </ol>
+      </section>
+
+      <section class="card prose">
+        <h2>Words we use</h2>
+        <dl>
+          <dt><strong>Confidence</strong></dt>
+          <dd>how sure the AI is about a category, from 0 to 100%. Below 70% means please check it.</dd>
+
+          <dt><strong>Approve</strong></dt>
+          <dd>you agree with the category. Only approved transactions count in your totals and tax.</dd>
+
+          <dt><strong>Uncategorized</strong></dt>
+          <dd>the AI could not tell what this is. Pick a category yourself.</dd>
+
+          <dt><strong>Net profit</strong></dt>
+          <dd>revenue minus deductible expenses.</dd>
+
+          <dt><strong>Self-employment tax</strong></dt>
+          <dd>Social Security and Medicare tax that freelancers pay on their own profit (15.3% of 92.35% of net profit).</dd>
+
+          <dt><strong>Standard deduction</strong></dt>
+          <dd>a fixed amount ($16,100 for a single filer in 2026) that lowers your taxable income.</dd>
+
+          <dt><strong>Estimated payments</strong></dt>
+          <dd>tax you pay during the year (Apr 15, Jun 15, Sep 15, Jan 15) instead of all at once.</dd>
+
+          <dt><strong>QBI deduction</strong></dt>
+          <dd>a deduction that can lower tax for some business owners. Rasin does not include it yet, so your estimate can run slightly high.</dd>
+
+          <dt><strong>Chart of accounts</strong></dt>
+          <dd>the list of buckets your money moves between, like Business Checking, Service income and Software. Rasin creates it for you.</dd>
+
+          <dt><strong>Double-entry bookkeeping</strong></dt>
+          <dd>every transaction is recorded twice, where the money came from and where it went, so the books always balance.</dd>
+
+          <dt><strong>Owner's draw</strong></dt>
+          <dd>money you take out of the business for yourself. It is not a business expense.</dd>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2>Need more help?</h2>
+        <p class="muted">Write to us at <a class="hint-link" href="mailto:[your support email]">[your support email]</a>.</p>
+      </section>
+    </div>
+  </main>
+
+</body>
+</html>

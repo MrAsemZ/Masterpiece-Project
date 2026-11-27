@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Category;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class CustomCategoryCreator
+{
+    public function create(
+        User $owner,
+        string $name,
+        string $kind,
+        string $createdBy = 'user',
+        ?int $deductiblePercentage = null,
+    ): Category {
+        if (! in_array($kind, ['income', 'expense', 'excluded'], true)) {
+            throw ValidationException::withMessages(['kind' => 'The selected category kind is invalid.']);
+        }
+
+        if (! in_array($createdBy, ['user', 'ai'], true)) {
+            throw ValidationException::withMessages(['created_by' => 'Custom categories must be created by a user or AI.']);
+        }
+
+        return DB::transaction(function () use ($owner, $name, $kind, $createdBy, $deductiblePercentage): Category {
+            $lockedOwner = User::query()->whereKey($owner->getKey())->lockForUpdate()->firstOrFail();
+            $deductiblePercentage = $createdBy === 'ai'
+                ? ($kind === 'expense' ? 100 : 0)
+                : ($deductiblePercentage ?? ($kind === 'expense' ? 100 : 0));
+
+            if ($deductiblePercentage < 0 || $deductiblePercentage > 100) {
+                throw ValidationException::withMessages(['deductible_percentage' => 'Deductible percentage must be between 0 and 100.']);
+            }
+
+            $category = Category::query()->create([
+                'user_id' => $lockedOwner->getKey(),
+                'name' => $name,
+                'kind' => $kind,
+                'deductible_percentage' => $deductiblePercentage,
+                'created_by' => $createdBy,
+                'is_reviewed' => $createdBy !== 'ai',
+            ]);
+
+            return $category;
+        });
+    }
+}
