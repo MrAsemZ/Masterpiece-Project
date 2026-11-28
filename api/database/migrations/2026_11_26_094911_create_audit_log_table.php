@@ -27,6 +27,7 @@ return new class extends Migration
             $table->uuid('request_id')->nullable()->index();
             $table->timestamp('created_at')->useCurrent();
             $table->index(['user_id', 'created_at']);
+            $table->index('created_at');
         });
     }
 

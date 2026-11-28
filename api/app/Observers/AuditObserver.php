@@ -13,37 +13,78 @@ class AuditObserver
 
     public function __construct(private readonly AuditLogger $logger)
     {
-        self::$before ??= new WeakMap();
+        self::$before ??= new WeakMap;
     }
 
     public function created(Model $model): void
     {
-        $this->logger->log('model.created', $model, [], $model->getAttributes());
+        if (AuditLogger::isAutomaticAuditSuppressed($model)) {
+            return;
+        }
+
+        $this->logger->log('model.created', $model, [], $this->auditableAttributes($model->getAttributes()));
     }
 
     public function updating(Model $model): void
     {
-        self::$before[$model] = $model->getOriginal();
+        if (AuditLogger::isAutomaticAuditSuppressed($model)) {
+            unset(self::$before[$model]);
+
+            return;
+        }
+
+        $dirtyAttributes = $this->auditableAttributes($model->getDirty());
+        self::$before[$model] = array_intersect_key($model->getRawOriginal(), $dirtyAttributes);
     }
 
     public function updated(Model $model): void
     {
+        if (AuditLogger::isAutomaticAuditSuppressed($model)) {
+            unset(self::$before[$model]);
+
+            return;
+        }
+
         $before = self::$before[$model] ?? [];
         unset(self::$before[$model]);
+        $after = array_intersect_key($this->auditableAttributes($model->getChanges()), $before);
+        $before = array_intersect_key($before, $after);
 
-        $this->logger->log('model.updated', $model, $before, $model->getChanges());
+        if ($after !== []) {
+            $this->logger->log('model.updated', $model, $before, $after);
+        }
     }
 
     public function deleting(Model $model): void
     {
-        self::$before[$model] = $model->getAttributes();
+        if (AuditLogger::isAutomaticAuditSuppressed($model)) {
+            unset(self::$before[$model]);
+
+            return;
+        }
+
+        self::$before[$model] = $this->auditableAttributes($model->getAttributes());
     }
 
     public function deleted(Model $model): void
     {
+        if (AuditLogger::isAutomaticAuditSuppressed($model)) {
+            unset(self::$before[$model]);
+
+            return;
+        }
+
         $before = self::$before[$model] ?? $model->getAttributes();
         unset(self::$before[$model]);
 
         $this->logger->log('model.deleted', $model, $before, []);
+    }
+
+    /** @param array<string, mixed> $attributes @return array<string, mixed> */
+    private function auditableAttributes(array $attributes): array
+    {
+        unset($attributes['updated_at']);
+
+        return $this->logger->withoutSecrets($attributes);
     }
 }

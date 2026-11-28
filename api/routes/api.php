@@ -1,12 +1,13 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\AdminAiAccuracyController;
 use App\Http\Controllers\Admin\AdminAuditLogController;
 use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ImpersonationController;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
     $user = $request->user();
@@ -14,7 +15,7 @@ Route::get('/user', function (Request $request) {
     $impersonating = null;
 
     if ($adminId !== null) {
-        $admin = \App\Models\User::query()->find($adminId);
+        $admin = User::query()->find($adminId);
         $impersonating = $admin ? [
             'admin' => ['id' => $admin->getKey(), 'name' => $admin->name],
             'read_only' => true,
@@ -33,7 +34,6 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'ensure.admin'])->group(func
     Route::get('/users/{user}', [AdminUserController::class, 'show']);
     Route::post('/users/{user}/suspend', [AdminUserController::class, 'suspend']);
     Route::post('/users/{user}/unsuspend', [AdminUserController::class, 'unsuspend']);
-    Route::delete('/users/{user}', [AdminUserController::class, 'anonymize']);
     Route::get('/audit-log', [AdminAuditLogController::class, 'index']);
     Route::get('/ai-accuracy', AdminAiAccuracyController::class);
     Route::post('/impersonate/{user}', [ImpersonationController::class, 'start']);

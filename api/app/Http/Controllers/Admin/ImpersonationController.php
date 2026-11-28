@@ -21,7 +21,9 @@ class ImpersonationController extends Controller
         abort_unless($admin?->is_admin, 403);
 
         $request->session()->put('admin_impersonator_id', (int) $admin->getKey());
-        Auth::guard('web')->login($user);
+        app(AuditLogger::class)->withoutAutomaticAudit($user, function () use ($user): void {
+            Auth::guard('web')->login($user);
+        });
         $request->session()->regenerate();
         Auth::forgetGuards();
 
@@ -52,7 +54,9 @@ class ImpersonationController extends Controller
         );
 
         $request->session()->forget('admin_impersonator_id');
-        Auth::guard('web')->login($admin);
+        app(AuditLogger::class)->withoutAutomaticAudit($admin, function () use ($admin): void {
+            Auth::guard('web')->login($admin);
+        });
         $request->session()->regenerate();
         Auth::forgetGuards();
 

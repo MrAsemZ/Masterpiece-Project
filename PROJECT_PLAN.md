@@ -85,6 +85,8 @@ DONE
 \- \[x] Admin dashboard front end in rasinmvp-web; API gaps documented
 \- \[x] Admin dashboard visual/interaction polish: responsive screens, URL-backed state, accessibility/safety states, and frontend QA
 \- \[x] Admin settings popover, shortcut registry, responsive user table, and audit user picker
+\- \[x] Admin audit-log API filters, explicit resource fields, and feature coverage; frontend contract gaps documented
+\- \[x] Audit logs are limited to changes: removed admin read events, audit blocked impersonation writes once, and removed admin anonymization endpoint
 
 PENDING DECISIONS
 
@@ -99,7 +101,7 @@ PENDING DECISIONS
 
 \## Roadmap
 
-1\. Admin dashboard UI is complete, including settings/shortcuts and audit user lookup. Remaining dashboard data/actions are explicitly marked waiting for API; implement missing endpoints only after confirming which Admin/* endpoints are user-authored.
+1\. Admin dashboard UI is complete. Audit-log filtering is done on the API side; the frontend still needs to send `q`, `actor`, `from`, and `to`, and improve the changes popup/types/user column. API audit logs now record changes only; frontend follow-up is pending user approval.
 
 2\. API endpoint list (written in chat, saved here)
 
@@ -138,13 +140,14 @@ draft: the user will correct it
 \- Validate request input before acting; use Laravel validation rules and return validation errors through Laravel's standard behavior.
 \- Return JSON with `response()->json(...)`, using `JsonResponse` return types where appropriate; use clear keyed response objects.
 \- Use singular PascalCase class names, camelCase methods/variables, and snake_case database/JSON fields. Admin controllers live under `App\Http\Controllers\Admin`; user API controllers live under `App\Http\Controllers\Api`.
-\- Log meaningful reads and writes with `app(AuditLogger::class)->log(...)`, including an action name, subject/changed values, actor details when needed, and the request.
+\- Write audit events only for real changes (including blocked write attempts); do not create audit rows for reads. Include action, subject/changed values, actor details when needed, and request context.
 
 \## Rules for the AI agent
 
 \- Read this file first; update Status after each finished task
 
-\- No git/branch/commit steps
+\- Never run any Git command (including status, add, commit, branch, stash, checkout, or reset).
+\- Do not install packages or generate agent/config files unless the user explicitly asks.
 
 \- Plan first and wait for approval before destructive commands
 

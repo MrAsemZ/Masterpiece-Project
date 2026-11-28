@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Models\Account;
-use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\ChatMessage;
 use App\Models\ImportBatch;
@@ -63,6 +62,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Event::listen(Login::class, function (Login $event): void {
+            if (AuditLogger::isAutomaticAuditSuppressed($event->user)) {
+                return;
+            }
+
             app(AuditLogger::class)->log(
                 'auth.login', $event->user, [], [], (int) $event->user->getAuthIdentifier(), 'user', (int) $event->user->getAuthIdentifier()
             );

@@ -27,27 +27,11 @@ class AdminUserController extends Controller
             ->latest()
             ->paginate(25);
 
-        app(AuditLogger::class)->log(
-            'admin.read.users', userId: null, actor: 'admin', actorId: (int) $request->user()->getKey(),
-            afterValues: ['page' => $users->currentPage(), 'result_count' => $users->count(), 'user_ids' => $users->getCollection()->modelKeys()], request: $request
-        );
-
-        foreach ($users->getCollection() as $listedUser) {
-            app(AuditLogger::class)->log(
-                'admin.read.user_summary', $listedUser, [], [], (int) $listedUser->getKey(),
-                'admin', (int) $request->user()->getKey(), request: $request
-            );
-        }
-
         return response()->json($users);
     }
 
     public function show(User $user, Request $request): JsonResponse
     {
-        app(AuditLogger::class)->log(
-            'admin.read.user', $user, [], [], (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
-        );
-
         return response()->json([
             'user' => $user,
             'accounts' => $user->accounts()->get(),
@@ -62,50 +46,35 @@ class AdminUserController extends Controller
 
     public function suspend(User $user, Request $request): JsonResponse
     {
-        $before = ['suspended_at' => $user->suspended_at];
-        $user->forceFill(['suspended_at' => now()])->save();
+        $auditLogger = app(AuditLogger::class);
 
-        app(AuditLogger::class)->log(
-            'admin.user.suspended', $user, $before, ['suspended_at' => $user->suspended_at],
-            (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
-        );
+        return $auditLogger->withoutAutomaticAudit($user, function () use ($user, $request, $auditLogger): JsonResponse {
+            $before = ['suspended_at' => $user->suspended_at];
+            $user->forceFill(['suspended_at' => now()])->save();
 
-        return response()->json(['user' => $user->fresh()]);
+            $auditLogger->log(
+                'admin.user.suspended', $user, $before, ['suspended_at' => $user->suspended_at],
+                (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
+            );
+
+            return response()->json(['user' => $user->fresh()]);
+        });
     }
 
     public function unsuspend(User $user, Request $request): JsonResponse
     {
-        $before = ['suspended_at' => $user->suspended_at];
-        $user->forceFill(['suspended_at' => null])->save();
+        $auditLogger = app(AuditLogger::class);
 
-        app(AuditLogger::class)->log(
-            'admin.user.unsuspended', $user, $before, ['suspended_at' => null],
-            (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
-        );
+        return $auditLogger->withoutAutomaticAudit($user, function () use ($user, $request, $auditLogger): JsonResponse {
+            $before = ['suspended_at' => $user->suspended_at];
+            $user->forceFill(['suspended_at' => null])->save();
 
-        return response()->json(['user' => $user->fresh()]);
-    }
+            $auditLogger->log(
+                'admin.user.unsuspended', $user, $before, ['suspended_at' => null],
+                (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
+            );
 
-    public function anonymize(User $user, Request $request): JsonResponse
-    {
-        abort_if($user->is_admin, 422, 'Admin accounts cannot be anonymized through this endpoint.');
-
-        $before = $user->only(['name', 'business_name', 'email']);
-        $user->forceFill([
-            'name' => 'Deleted User',
-            'business_name' => 'Anonymized',
-            'email' => 'anonymized-'.$user->getKey().'@invalid.rasin',
-            'stripe_id' => null,
-            'payment_type' => null,
-            'payment_last_four' => null,
-            'anonymized_at' => now(),
-        ])->save();
-
-        app(AuditLogger::class)->log(
-            'admin.user.anonymized', $user, $before, ['anonymized_at' => $user->anonymized_at],
-            (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
-        );
-
-        return response()->json(['user' => $user->fresh()]);
+            return response()->json(['user' => $user->fresh()]);
+        });
     }
 }

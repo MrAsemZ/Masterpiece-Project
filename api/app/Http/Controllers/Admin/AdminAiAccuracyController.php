@@ -4,19 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Suggestion;
-use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 class AdminAiAccuracyController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(): JsonResponse
     {
-        app(AuditLogger::class)->log(
-            'admin.read.ai_accuracy', actor: 'admin', actorId: (int) $request->user()->getKey(), request: $request
-        );
-
         $approved = Suggestion::query()
             ->where('status', 'approved')
             ->get(['suggested_category_id', 'approved_category_id', 'ai_model', 'confidence']);
@@ -43,8 +37,7 @@ class AdminAiAccuracyController extends Controller
     private function summarize(Collection $suggestions): array
     {
         $count = $suggestions->count();
-        $unchanged = $suggestions->filter(fn (Suggestion $suggestion) =>
-            $suggestion->suggested_category_id === $suggestion->approved_category_id
+        $unchanged = $suggestions->filter(fn (Suggestion $suggestion) => $suggestion->suggested_category_id === $suggestion->approved_category_id
         )->count();
 
         return [

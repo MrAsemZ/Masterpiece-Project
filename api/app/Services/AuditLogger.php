@@ -5,13 +5,42 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\JournalLine;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use WeakMap;
 
 class AuditLogger
 {
+    /** @var WeakMap<EloquentModel, int>|null */
+    private static ?WeakMap $suppressedModels = null;
+
+    /** @template TResult @param Closure(): TResult $callback @return TResult */
+    public function withoutAutomaticAudit(EloquentModel $model, Closure $callback): mixed
+    {
+        self::$suppressedModels ??= new WeakMap;
+        self::$suppressedModels[$model] = (self::$suppressedModels[$model] ?? 0) + 1;
+
+        try {
+            return $callback();
+        } finally {
+            $suppressionDepth = self::$suppressedModels[$model] ?? 1;
+
+            if ($suppressionDepth === 1) {
+                unset(self::$suppressedModels[$model]);
+            } else {
+                self::$suppressedModels[$model] = $suppressionDepth - 1;
+            }
+        }
+    }
+
+    public static function isAutomaticAuditSuppressed(EloquentModel $model): bool
+    {
+        return isset(self::$suppressedModels[$model]);
+    }
+
     /** @param array<string, mixed> $beforeValues @param array<string, mixed> $afterValues */
     public function log(
         string $action,

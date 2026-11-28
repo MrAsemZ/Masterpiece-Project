@@ -8,18 +8,12 @@ use App\Models\ImportBatch;
 use App\Models\Suggestion;
 use App\Models\Transaction;
 use App\Models\User;
-use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class AdminOverviewController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(): JsonResponse
     {
-        app(AuditLogger::class)->log(
-            'admin.read.overview', actor: 'admin', actorId: (int) $request->user()->getKey(), request: $request
-        );
-
         return response()->json([
             'users' => User::query()->count(),
             'paying_users' => User::query()->whereNotNull('stripe_id')->count(),

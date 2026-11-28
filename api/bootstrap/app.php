@@ -1,13 +1,12 @@
 <?php
 
+use App\Http\Middleware\BlockSuspendedUser;
+use App\Http\Middleware\BlockWritesWhileImpersonating;
+use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use App\Http\Middleware\AuditImpersonatedRequests;
-use App\Http\Middleware\BlockSuspendedUser;
-use App\Http\Middleware\BlockWritesWhileImpersonating;
-use App\Http\Middleware\EnsureAdmin;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -21,14 +20,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'ensure.admin' => EnsureAdmin::class,
             'block.suspended' => BlockSuspendedUser::class,
-            'audit.impersonated.requests' => AuditImpersonatedRequests::class,
             'block.writes.impersonating' => BlockWritesWhileImpersonating::class,
         ]);
         $middleware->appendToGroup('api', BlockSuspendedUser::class);
-        $middleware->appendToGroup('api', AuditImpersonatedRequests::class);
         $middleware->appendToGroup('api', BlockWritesWhileImpersonating::class);
         $middleware->appendToGroup('web', BlockSuspendedUser::class);
-        $middleware->appendToGroup('web', AuditImpersonatedRequests::class);
         $middleware->appendToGroup('web', BlockWritesWhileImpersonating::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

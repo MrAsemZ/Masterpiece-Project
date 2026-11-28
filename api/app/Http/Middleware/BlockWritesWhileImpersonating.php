@@ -35,7 +35,9 @@ class BlockWritesWhileImpersonating
             );
 
             $request->session()->forget('admin_impersonator_id');
-            Auth::guard('web')->login($admin);
+            app(AuditLogger::class)->withoutAutomaticAudit($admin, function () use ($admin): void {
+                Auth::guard('web')->login($admin);
+            });
             $request->session()->regenerateToken();
             Auth::forgetGuards();
 
@@ -45,6 +47,19 @@ class BlockWritesWhileImpersonating
         if ($request->isMethod('GET') || ($request->isMethod('DELETE') && $request->is('api/admin/impersonate'))) {
             return $next($request);
         }
+
+        app(AuditLogger::class)->log(
+            'impersonation.write_blocked',
+            userId: $request->user()?->getAuthIdentifier(),
+            actor: 'admin',
+            actorId: (int) $adminId,
+            actingAsAdminId: (int) $adminId,
+            afterValues: [
+                'method' => $request->method(),
+                'path' => $request->path(),
+            ],
+            request: $request,
+        );
 
         abort(403, 'Writes are blocked while impersonating.');
     }

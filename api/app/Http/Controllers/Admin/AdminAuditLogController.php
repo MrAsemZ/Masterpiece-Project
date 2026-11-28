@@ -3,25 +3,32 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AuditLogIndexRequest;
+use App\Http\Resources\Admin\AuditLogResource;
 use App\Models\AuditLog;
-use App\Services\AuditLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class AdminAuditLogController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(AuditLogIndexRequest $request): JsonResponse
     {
-        app(AuditLogger::class)->log(
-            'admin.read.audit_log', actor: 'admin', actorId: (int) $request->user()->getKey(), request: $request
-        );
+        $filters = $request->validated();
 
-        $events = AuditLog::query()
-            ->when($request->filled('user_id'), fn ($query) => $query->where('user_id', $request->integer('user_id')))
-            ->when($request->filled('action'), fn ($query) => $query->where('action', $request->string('action')->toString()))
-            ->latest('created_at')
-            ->paginate(100);
+        $logs = AuditLog::query()
+            ->with('user:id,name,email')
+            ->when($filters['user_id'] ?? null, fn (Builder $query, string|int $userId): Builder => $query->where('user_id', $userId))
+            ->when($filters['q'] ?? null, fn (Builder $query, string $term): Builder => $query->searchUser($term))
+            ->when($filters['actor'] ?? null, fn (Builder $query, string $actor): Builder => $query->where('actor', $actor))
+            ->when($filters['action'] ?? null, fn (Builder $query, string $action): Builder => $query->where('action', $action))
+            ->when(
+                ($filters['from'] ?? null) || ($filters['to'] ?? null),
+                fn (Builder $query): Builder => $query->between($filters['from'] ?? null, $filters['to'] ?? null),
+            )
+            ->latest('id')
+            ->paginate($filters['per_page'] ?? 25)
+            ->withQueryString();
 
-        return response()->json($events);
+        return response()->json($logs->through(fn (AuditLog $log): AuditLogResource => AuditLogResource::make($log)));
     }
 }
