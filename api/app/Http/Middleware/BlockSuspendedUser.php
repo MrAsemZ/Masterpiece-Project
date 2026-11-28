@@ -21,17 +21,23 @@ class BlockSuspendedUser
     {
         if ($request->routeIs('login.store') && $request->isMethod('POST')) {
             $email = Str::lower((string) $request->input('email'));
-            $suspendedUser = User::query()->where('email', $email)->whereNotNull('suspended_at')->first();
+            $account = User::query()->where('email', $email)->first();
 
-            if ($suspendedUser) {
-                Event::dispatch(new Failed(config('fortify.guard'), $suspendedUser, [
+            if ($account?->anonymized_at !== null || $account?->suspended_at !== null) {
+                Event::dispatch(new Failed(config('fortify.guard'), $account, [
                     'email' => $email,
                     'password' => $request->input('password'),
                 ]));
 
-                return response()->json(['message' => 'This account is suspended.'], 403);
+                return response()->json([
+                    'message' => $account->anonymized_at !== null
+                        ? 'This account is closed.'
+                        : 'This account is suspended.',
+                ], 403);
             }
         }
+
+        abort_if($request->user()?->anonymized_at !== null, 403, 'This account is closed.');
 
         if ($request->routeIs('logout')) {
             return $next($request);

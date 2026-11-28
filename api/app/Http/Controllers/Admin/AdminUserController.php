@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AdminUserIndexRequest;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -11,27 +12,38 @@ use Illuminate\Http\Request;
 
 class AdminUserController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(AdminUserIndexRequest $request): JsonResponse
     {
-        $users = User::query()
+        $filters = $request->validated();
+
+        $users = User::query()->where('is_admin', false)
             ->withCount(['transactions', 'accounts'])
-            ->when($request->filled('q'), function ($query) use ($request): void {
-                $search = '%'.$request->string('q')->toString().'%';
+            ->when($filters['q'] ?? null, function ($query, string $term): void {
+                $search = '%'.$term.'%';
                 $query->where(fn ($users) => $users
                     ->where('name', 'like', $search)
                     ->orWhere('email', 'like', $search)
                     ->orWhere('business_name', 'like', $search));
             })
-            ->when($request->input('plan') === 'paid', fn ($query) => $query->whereNotNull('stripe_id'))
-            ->when($request->input('plan') === 'trial', fn ($query) => $query->whereNull('stripe_id'))
+            ->when(($filters['plan'] ?? null) === 'paid', fn ($query) => $query->whereNotNull('stripe_id'))
+            ->when(($filters['plan'] ?? null) === 'trial', fn ($query) => $query->whereNull('stripe_id'))
+            ->when($filters['status'] ?? null, function ($query, string $status): void {
+                match ($status) {
+                    'active' => $query->whereNull('anonymized_at')->whereNull('suspended_at'),
+                    'suspended' => $query->whereNull('anonymized_at')->whereNotNull('suspended_at'),
+                    'closed' => $query->whereNotNull('anonymized_at'),
+                };
+            })
             ->latest()
             ->paginate(25);
 
         return response()->json($users);
     }
 
-    public function show(User $user, Request $request): JsonResponse
+    public function show(User $user): JsonResponse
     {
+        abort_if($user->is_admin, 404);
+
         return response()->json([
             'user' => $user,
             'accounts' => $user->accounts()->get(),
@@ -46,6 +58,14 @@ class AdminUserController extends Controller
 
     public function suspend(User $user, Request $request): JsonResponse
     {
+        abort_if($user->is_admin, 404);
+        abort_if(
+            (int) $request->user()->getKey() === (int) $user->getKey(),
+            403,
+            'You cannot suspend your own account.',
+        );
+        abort_if($user->is_admin, 403, 'Admin accounts cannot be suspended.');
+
         $auditLogger = app(AuditLogger::class);
 
         return $auditLogger->withoutAutomaticAudit($user, function () use ($user, $request, $auditLogger): JsonResponse {
@@ -63,6 +83,9 @@ class AdminUserController extends Controller
 
     public function unsuspend(User $user, Request $request): JsonResponse
     {
+        abort_if($user->is_admin, 404);
+        abort_if($user->is_admin, 403, 'Admin accounts cannot be unsuspended.');
+
         $auditLogger = app(AuditLogger::class);
 
         return $auditLogger->withoutAutomaticAudit($user, function () use ($user, $request, $auditLogger): JsonResponse {

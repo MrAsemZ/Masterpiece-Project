@@ -16,7 +16,7 @@ class AdminAuditLogController extends Controller
         $filters = $request->validated();
 
         $logs = AuditLog::query()
-            ->with('user:id,name,email')
+            ->with('user:id,name,email,suspended_at,anonymized_at')
             ->when($filters['user_id'] ?? null, fn (Builder $query, string|int $userId): Builder => $query->where('user_id', $userId))
             ->when($filters['q'] ?? null, fn (Builder $query, string $term): Builder => $query->searchUser($term))
             ->when($filters['actor'] ?? null, fn (Builder $query, string $actor): Builder => $query->where('actor', $actor))

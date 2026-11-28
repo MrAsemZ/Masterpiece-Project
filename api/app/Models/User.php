@@ -18,6 +18,17 @@ class User extends Authenticatable
 
     protected $fillable = ['name', 'business_name', 'email', 'password'];
 
+    protected $appends = ['status'];
+
+    public function getStatusAttribute(): string
+    {
+        if ($this->anonymized_at !== null) {
+            return 'closed';
+        }
+
+        return $this->suspended_at !== null ? 'suspended' : 'active';
+    }
+
     /**
      * Get the attributes that should be cast.
      *

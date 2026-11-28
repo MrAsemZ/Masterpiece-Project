@@ -50,7 +50,7 @@ description, merchant and amount.
 
 \- Everything is logged in audit\_log (append-only via MySQL triggers)
 
-\- View as user (impersonation): read-only by default, fully logged
+\- View as user (impersonation): read-only; no dedicated impersonation audit events
 
 \- AI accuracy score = % of AI suggestions approved without category change
 
@@ -59,6 +59,7 @@ description, merchant and amount.
 \- "No category" = transactions.category\_id NULL
 
 \- Account deletion = anonymize user, keep ledger rows
+\- A future "close my account" flow must randomize the password and revoke existing sessions and tokens in addition to anonymizing the user.
 
 \- Duplicate protection: fingerprint includes occurrence index
 
@@ -86,7 +87,8 @@ DONE
 \- \[x] Admin dashboard visual/interaction polish: responsive screens, URL-backed state, accessibility/safety states, and frontend QA
 \- \[x] Admin settings popover, shortcut registry, responsive user table, and audit user picker
 \- \[x] Admin audit-log API filters, explicit resource fields, and feature coverage; frontend contract gaps documented
-\- \[x] Audit logs are limited to changes: removed admin read events, audit blocked impersonation writes once, and removed admin anonymization endpoint
+\- \[x] Audit logs are limited to changes: removed admin read events and admin anonymization endpoint
+\- \[x] Impersonation creates no audit events; writes remain blocked, and admin accounts cannot be suspended, unsuspended, or impersonated
 
 PENDING DECISIONS
 
@@ -101,7 +103,7 @@ PENDING DECISIONS
 
 \## Roadmap
 
-1\. Admin dashboard UI is complete. Audit-log filtering is done on the API side; the frontend still needs to send `q`, `actor`, `from`, and `to`, and improve the changes popup/types/user column. API audit logs now record changes only; frontend follow-up is pending user approval.
+1\. Admin dashboard UI is complete. Audit-log filtering is done on the API side; the frontend still needs to send `q`, `actor`, `from`, and `to`, and improve the changes popup/types/user column. API audit logs record real changes only, with no dedicated impersonation events; frontend follow-up is pending user approval.
 
 2\. API endpoint list (written in chat, saved here)
 

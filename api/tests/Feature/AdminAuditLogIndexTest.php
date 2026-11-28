@@ -53,7 +53,7 @@ class AdminAuditLogIndexTest extends TestCase
             'id', 'user_id', 'user', 'actor', 'actor_id', 'acting_as_admin_id', 'action',
             'subject_type', 'subject_id', 'before_values', 'after_values', 'ip', 'created_at',
         ], array_keys($row));
-        $this->assertSame(['id', 'name', 'email'], array_keys($row['user']));
+        $this->assertSame(['id', 'name', 'email', 'status'], array_keys($row['user']));
         $this->assertSame('Audit User', $row['user']['name']);
         $this->assertSame('audit@example.test', $row['user']['email']);
         $this->assertSame(['category' => 'old'], $row['before_values']);

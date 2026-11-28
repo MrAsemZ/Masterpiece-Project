@@ -11,16 +11,17 @@ class ImpersonationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_impersonation_logs_start_stop_and_blocked_writes_but_not_reads(): void
+    public function test_impersonation_start_stop_and_blocked_writes_create_no_audit_rows(): void
     {
         [$admin, $user] = $this->createAdminAndUser();
         $this->withHeader('Origin', 'http://localhost:5173');
         $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
 
         $auditCountBeforeStart = AuditLog::query()->count();
-        $this->postJson('/api/admin/impersonate/'.$user->getKey())->assertOk();
-        $this->assertSame($auditCountBeforeStart + 1, AuditLog::query()->count());
-        $this->assertSame(1, AuditLog::query()->where('action', 'impersonation.started')->count());
+        $this->postJson('/api/admin/impersonate/'.$user->getKey())
+            ->assertOk()
+            ->assertJsonPath('user.status', 'active');
+        $this->assertSame($auditCountBeforeStart, AuditLog::query()->count());
 
         $auditCountBeforeBootstrap = AuditLog::query()->count();
         $this->getJson('/api/user')
@@ -34,20 +35,20 @@ class ImpersonationTest extends TestCase
 
         $auditCountBeforeBlockedWrite = AuditLog::query()->count();
         $this->postJson('/api/admin/impersonate/'.$user->getKey())->assertForbidden();
-        $this->assertSame($auditCountBeforeBlockedWrite + 1, AuditLog::query()->count());
-        $blockedWrite = AuditLog::query()->where('action', 'impersonation.write_blocked')->latest('id')->firstOrFail();
-        $this->assertSame('POST', $blockedWrite->after_values['method']);
-        $this->assertSame('api/admin/impersonate/'.$user->getKey(), $blockedWrite->after_values['path']);
+        $this->assertSame($auditCountBeforeBlockedWrite, AuditLog::query()->count());
 
         $auditCountBeforeRead = AuditLog::query()->count();
         $this->getJson('/api/admin/users')->assertForbidden();
         $this->assertSame($auditCountBeforeRead, AuditLog::query()->count());
 
         $auditCountBeforeStop = AuditLog::query()->count();
-        $this->deleteJson('/api/admin/impersonate')->assertOk();
-        $this->assertSame($auditCountBeforeStop + 1, AuditLog::query()->count());
-        $this->assertSame(1, AuditLog::query()->where('action', 'impersonation.stopped')->count());
+        $this->deleteJson('/api/admin/impersonate')
+            ->assertOk()
+            ->assertJsonPath('user.status', 'active');
+        $this->assertSame($auditCountBeforeStop, AuditLog::query()->count());
         $this->getJson('/api/user')->assertJsonPath('user.id', $admin->getKey());
+
+        $this->assertSame(0, AuditLog::query()->where('action', 'like', 'impersonation.%')->count());
     }
 
     public function test_logout_during_impersonation_restores_admin_instead_of_logging_out(): void
@@ -60,12 +61,23 @@ class ImpersonationTest extends TestCase
 
         $this->postJson('/logout')->assertNoContent();
 
-        $this->assertSame($auditCountBeforeLogout + 1, AuditLog::query()->count());
+        $this->assertSame($auditCountBeforeLogout, AuditLog::query()->count());
         $this->getJson('/api/user')->assertOk()->assertJsonPath('user.id', $admin->getKey());
-        $this->assertDatabaseHas('audit_log', [
-            'action' => 'impersonation.stopped',
-            'acting_as_admin_id' => $admin->getKey(),
-        ]);
+        $this->assertSame(0, AuditLog::query()->where('action', 'like', 'impersonation.%')->count());
+    }
+
+    public function test_admin_accounts_cannot_be_impersonated(): void
+    {
+        [$admin] = $this->createAdminAndUser();
+        $adminTarget = User::factory()->create();
+        $adminTarget->forceFill(['is_admin' => true])->save();
+        $this->withHeader('Origin', 'http://localhost:5173');
+        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
+        $auditCountBefore = AuditLog::query()->count();
+
+        $this->postJson('/api/admin/impersonate/'.$adminTarget->getKey())->assertNotFound();
+
+        $this->assertSame($auditCountBefore, AuditLog::query()->count());
     }
 
     /** @return array{User, User} */
