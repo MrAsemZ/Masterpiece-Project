@@ -1,0 +1,4 @@
+{
+  "result": "PASS",
+  "assertion": "Default per-endpoint mock login and labeled active dashboard rendered without live API access."
+}

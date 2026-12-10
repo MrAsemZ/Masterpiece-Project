@@ -1,0 +1,174 @@
+[
+  {
+    "width": 390,
+    "email": "test+1796048462746@example.com",
+    "result": "FAIL",
+    "assertions": [
+      "Real registration 201; customer route /app and new-user checklist",
+      "Two identical same-day purchases retained; invalid line 4 shown; re-import adds zero rows and reports two duplicates"
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 401
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/register",
+        "status": 201
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/dashboard",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/imports",
+        "status": 202
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/imports/1",
+        "status": 200,
+        "supplemental": true
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/imports",
+        "status": 202
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "PATCH",
+        "url": "http://localhost:8000/api/review-queue/2/category",
+        "status": 200
+      }
+    ],
+    "screenshots": [
+      "1796048462356-390-registration.png",
+      "1796048462356-390-dashboard-new.png",
+      "1796048462356-390-import-row-error.png",
+      "1796048462356-390-reimport-deduplicated.png",
+      "1796048462356-390-review-suggestions.png"
+    ],
+    "firstImport": {
+      "id": 1,
+      "account_id": 1,
+      "original_filename": "integration-purchases.csv",
+      "status": "completed",
+      "total_rows": 3,
+      "imported_rows": 2,
+      "skipped_rows": 1,
+      "categorized_rows": 2,
+      "pending_review_count": 2,
+      "row_issues": [
+        {
+          "line": 4,
+          "description": "Invalid row",
+          "reason": "Use a valid date in YYYY-MM-DD format."
+        }
+      ],
+      "failure_message": null
+    },
+    "repeatImport": {
+      "id": 2,
+      "account_id": 1,
+      "original_filename": "integration-purchases.csv",
+      "status": "completed",
+      "total_rows": 3,
+      "imported_rows": 0,
+      "skipped_rows": 3,
+      "categorized_rows": 0,
+      "pending_review_count": 0,
+      "row_issues": [
+        {
+          "line": 2,
+          "description": "Adobe software subscription",
+          "reason": "Duplicate transaction."
+        },
+        {
+          "line": 3,
+          "description": "Adobe software subscription",
+          "reason": "Duplicate transaction."
+        },
+        {
+          "line": 4,
+          "description": "Invalid row",
+          "reason": "Use a valid date in YYYY-MM-DD format."
+        }
+      ],
+      "failure_message": null
+    },
+    "reviewIds": [
+      2,
+      1
+    ],
+    "error": "Pointer target enabled"
+  }
+]

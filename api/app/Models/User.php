@@ -5,12 +5,14 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'sms_phone', 'sms_phone_verified_at'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -42,7 +44,25 @@ class User extends Authenticatable
             'is_admin' => 'boolean',
             'suspended_at' => 'datetime',
             'anonymized_at' => 'datetime',
+            'last_active_at' => 'datetime',
+            'sms_phone' => 'encrypted',
+            'sms_phone_verified_at' => 'datetime',
         ];
+    }
+
+    public function hasSmsOtp(): bool
+    {
+        return ! $this->is_admin && $this->sms_phone_verified_at !== null && $this->sms_phone !== null;
+    }
+
+    public function scopeCustomers(Builder $query): Builder
+    {
+        return $query->where('is_admin', false);
+    }
+
+    public function scopePaying(Builder $query): Builder
+    {
+        return $query->whereNotNull('stripe_id');
     }
 
     public function accounts(): HasMany
@@ -83,5 +103,27 @@ class User extends Authenticatable
     public function chatMessages(): HasMany
     {
         return $this->hasMany(ChatMessage::class);
+    }
+
+    public function stripeCustomer(): HasOne
+    {
+        return $this->hasOne(StripeCustomer::class);
+    }
+
+    public function stripeSubscriptions(): HasMany
+    {
+        return $this->hasMany(StripeSubscription::class);
+    }
+
+    public function stripeInvoices(): HasMany
+    {
+        return $this->hasMany(StripeInvoice::class);
+    }
+
+    public function activeStripeSubscription(): HasOne
+    {
+        return $this->hasOne(StripeSubscription::class)
+            ->whereIn('status', ['active', 'trialing', 'past_due'])
+            ->latest('current_period_end');
     }
 }

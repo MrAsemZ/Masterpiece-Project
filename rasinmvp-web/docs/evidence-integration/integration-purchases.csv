@@ -1,0 +1,4 @@
+date,description,merchant,amount
+2026-11-30,Adobe software subscription,Adobe,-24.99
+2026-11-30,Adobe software subscription,Adobe,-24.99
+invalid-date,Invalid row,Adobe,-5.00

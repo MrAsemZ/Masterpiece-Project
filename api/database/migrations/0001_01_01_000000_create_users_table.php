@@ -24,6 +24,7 @@ return new class extends Migration
             $table->string('payment_type')->nullable();
             $table->string('payment_last_four', 4)->nullable();
             $table->timestamp('anonymized_at')->nullable();
+            $table->timestamp('last_active_at')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });

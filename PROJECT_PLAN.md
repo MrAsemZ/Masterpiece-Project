@@ -6,15 +6,16 @@
 
 An AI bookkeeping SaaS for US freelancers and small businesses.
 
-The user uploads a bank CSV. The AI suggests a category for each
+The user connects their bank through Plaid. Rasin syncs arriving transactions
+and the AI suggests a category with a confidence score. CSV import remains a
+fallback. The user approves or changes each suggestion.
 
-transaction with a confidence score. The user approves (or changes) each
-
-one. Approved transactions feed double-entry books and a federal tax
+Approved transactions feed double-entry books and a federal tax
 
 estimate (single filer, federal only, estimate not tax advice).
 
-Plan: $19.99/month. No bank connection; the AI sees only date,
+Plan: $19.99/month. AI categorization runs as Plaid makes transactions
+available. The AI sees only date,
 
 description, merchant and amount.
 
@@ -24,7 +25,7 @@ description, merchant and amount.
 
 \- api/: Laravel 13, MySQL (rasinmvp), Sanctum cookie login, Fortify
 
-\- rasinmvp-web/: React 19 + TypeScript + Vite, axios
+\- rasinmvp-web/: React 19 in JavaScript (JS/JSX) + Vite, axios
 
 \- design refrence/: old static HTML site (copy, numbers, flow, colors
 
@@ -48,9 +49,11 @@ description, merchant and amount.
 
 \- Admin sees everything: users, subscriptions, transactions, AI data, logs
 
-\- Everything is logged in audit\_log (append-only via MySQL triggers)
+\- The audit log records real changes and the defined authentication events. It is append-only via MySQL triggers.
 
 \- View as user (impersonation): read-only; no dedicated impersonation audit events
+
+\- Suspended and closed accounts are blocked. Suspended users may still log out.
 
 \- AI accuracy score = % of AI suggestions approved without category change
 
@@ -63,11 +66,19 @@ description, merchant and amount.
 
 \- Duplicate protection: fingerprint includes occurrence index
 
+\- Plaid is the primary transaction source. Track the provider transaction ID and sync cursor, show last successful sync, and keep CSV as a fallback. Repeated updates must not duplicate transactions or rewrite approved bookkeeping entries.
+
+\- Offer an opt-in daily email summary in the customer's selected time zone. Summarize transaction and categorization activity without including amounts or merchant details.
+
+\- Offer SMS as a second sign-in step for customers who verify a phone. Keep email/password as the first step. Use provider configuration for live delivery.
+
 \- Fortify: registration, password reset, profile/password updates only;
 
 &#x20; passkeys and two-factor off
 
 \- Categories: system categories have `user_id NULL` and are visible to all; custom categories are owned by a user and may be created by the user or the AI. The `is_reviewed` flag tracks review; the AI only picks the kind. Chart of accounts is per user.
+
+\- AI-created expense and excluded categories start at 0% and unreviewed. Unreviewed categories never count as deductions in the estimate.
 
 
 
@@ -82,13 +93,28 @@ DONE
 \- \[x] Registration with business\_name
 
 \- \[x] Audit logging, suspend, admin middleware, impersonation, AI accuracy endpoint
-\- \[x] 18 categories seeded, admin seeded, 15 tests passing
+\- \[x] 18 categories seeded, admin seeded
 \- \[x] Admin dashboard front end in rasinmvp-web; API gaps documented
 \- \[x] Admin dashboard visual/interaction polish: responsive screens, URL-backed state, accessibility/safety states, and frontend QA
 \- \[x] Admin settings popover, shortcut registry, responsive user table, and audit user picker
 \- \[x] Admin audit-log API filters, explicit resource fields, and feature coverage; frontend contract gaps documented
 \- \[x] Audit logs are limited to changes: removed admin read events and admin anonymization endpoint
 \- \[x] Impersonation creates no audit events; writes remain blocked, and admin accounts cannot be suspended, unsuspended, or impersonated
+\- \[x] Admin front-end cleanup: Users list (View only, status badge, server-side status filter), User Detail (status badge in header, Account Status card in Overview with Suspend/Unsuspend, View as user with corrected copy), Audit Log (user column with name/email, Action labels, enabled actor/date filters, Changes dialog), all delete/anonymize references removed
+\- \[x] Wave 0: root working rules recorded. Admin detail displays amounts from cents and uses the shared toast hook. Build and lint passed with existing warnings. PHPUnit passed 41 tests on rasinmvp_test. Rendered checks with stubbed responses covered currency, suspend, unsuspend, and Undo.
+\- \[x] Wave 1: admin screenshots reviewed at 1440px and 390px. The owner approved the ledger direction with the refinements in rasinmvp-web/DESIGN.md.
+\- \[x] Wave 2: shared ledger styles and empty states added. Six admin routes now load separately. Production build completed without the chunk-size warning.
+\- \[x] Wave 3: admin shell, overview, users, user detail, audit, accuracy, and subscriptions updated. Customer app API contract and fixtures drafted. Frontend build and lint passed.
+\- \[x] Wave 4: checked all seven admin behavior groups at 390px, 768px and 1440px with stubbed responses. Captured pointer-confirmed status changes and Undo, dialog geometry and focus return, filter requests, and screenshots. End-to-end customer impersonation still depends on the customer app.
+\- \[x] API batch: tracked last activity without audit events, rejected closed impersonation targets, handled duplicate suspend and unsuspend requests, defaulted AI categories to 0%, and connected live overview metrics. PHPUnit passed 50 tests on rasinmvp_test and the frontend build passed.
+\- \[x] Recreated the rasinmvp schema with owner approval and ran CategorySeeder then AdminSeeder. Verified users.last_active_at, 18 system categories, one admin, and zero customers.
+\- \[x] Plaid Sandbox backend: Link endpoints, encrypted connection tokens, signed webhook intake, and queued transaction sync into the review queue. PHPUnit passed 63 tests on rasinmvp_test. The additive Plaid migration is installed locally.
+\- \[x] React bank connection UI: dashboard onboarding and navigation lead to Plaid, with CSV fallback, connection status, last sync, and review links. Fixture browser checks passed at 390px, 768px and 1440px. Live Sandbox Link and webhook delivery are pending local provider setup. See docs/plaid-sandbox.md.
+\- \[x] Customer communications and theme: opt-in counts-only daily email in the customer's time zone, SMS sign-in verification for enrolled customers, and persistent System, Light, and Dark preferences. Additive migrations applied locally. PHPUnit passed 71 tests, and fixture browsers passed at 390px and 1440px. SMTP, live SMS, phone recovery, and Plaid/Stripe setup remain pending. See docs/customer-notifications.md.
+
+\- \[x] Created the editable [Rasin Studio Ledger design target](https://www.figma.com/design/6BX3seLXEsN2SOvdlKqhjY?node-id=2-2) for the customer dashboard and review queue. Desktop and phone prototypes cover changing a category, approving a transaction, undoing approval and returning to the journal. Future implementation can use the Figma components and existing customer fixtures.
+
+\- \[x] Implemented the Studio Ledger customer Review Queue in React. The pending list and focused transaction panel support category changes, approval, and a clear-queue state. Browser checks with fixture API responses passed at 390, 768, and 1440px in both themes, including keyboard focus and read-only impersonation. Approval reversal remains outside the API contract.
 
 PENDING DECISIONS
 
@@ -103,27 +129,28 @@ PENDING DECISIONS
 
 \## Roadmap
 
-1\. Admin dashboard UI is complete. Audit-log filtering is done on the API side; the frontend still needs to send `q`, `actor`, `from`, and `to`, and improve the changes popup/types/user column. API audit logs record real changes only, with no dedicated impersonation events; frontend follow-up is pending user approval.
+1\. Admin dashboard screens are in place. The audit page sends `actor`, `from`, `to`, `user_id`, `action`, and `page`. Its user picker uses the users endpoint for name and email lookup.
 
 2\. API endpoint list (written in chat, saved here)
 
-3\. Build user API: import CSV, review queue (approve/change category),
+3\. Plaid Sandbox backend first: create and exchange Link tokens, map accounts, consume verified update notifications, and sync posted activity into the existing review queue. Test repeated deliveries, bank corrections, and removed transactions. Resolve CSV overlaps before production.
 
-&#x20;  transactions, rules, chart of accounts, tax estimate + payments,
+4\. Add the React JavaScript bank connection flow, connection status, last successful sync, reconnect guidance, and CSV fallback. Show bank activity, review status, and approval as separate steps.
 
-&#x20;  AI assistant chat, dashboard, self-service account deletion
+5\. A’sem connects real AI and Stripe. Feed AI new transactions through the existing categorizer, keep review approval, and connect real subscriptions and billing state. Finish the owner-written ledger and tax calculations.
 
-4\. AI integration (categorization + chat), logged to audit\_log
+6\. Upgrade the frontend in small steps:
 
-5\. Stripe subscriptions + billing state in admin
+   - Audit the sign-up, connect-bank, dashboard, review, and transaction journeys at phone, tablet, and desktop widths.
+   - Define shared ledger design tokens for color, type, spacing, and states. Keep the current Rasin light theme, then add a system-aware dark theme with a persistent user setting.
+   - Apply the shared components to onboarding and review first, then dashboard, transactions, tax, settings, and admin. Keep keyboard interaction, focus return, and read-only boundaries working in both themes.
+   - Verify both themes with real flows, empty and loading states, and disconnected accounts. Complete self-service account closure separately.
 
-6\. React redesign (keep colors): admin dashboard screens complete; next: new-user dashboard + import, Review
-
-&#x20;  Queue, then the rest; admin screens; impersonation banner
+   - Add Email and SMS settings to Profile. Provide System, Light, and Dark appearance preferences in the shared app shell.
 
 7\. Accessibility and safety pass (confirmations, labels, Esc, mobile nav)
 
-8\. Pre-launch: tighten CORS (currently \*), legal pages review by a lawyer,
+8\. Pre-launch: tighten CORS from \* to real front-end origin, set APP\_DEBUG=false and APP\_ENV=production (error responses currently include stack traces and file paths), legal pages review by a lawyer,
 
 &#x20;  tax percentages reviewed by a tax professional, confirm AI provider
 
@@ -131,7 +158,11 @@ PENDING DECISIONS
 
 
 
-Money counting and tax calculation: written by the user by hand, do not implement.
+9\. Exclude unreviewed categories from deductions when the owner implements the estimate.
+
+10\. View as user becomes meaningful once the customer app exists. Connect the read-only session to the customer screens when they are available.
+
+The owner writes and maintains money counting, tax calculations, and the admin endpoints for overview metrics, users' last active data, and subscriptions.
 
 
 \## Code style
@@ -142,7 +173,7 @@ draft: the user will correct it
 \- Validate request input before acting; use Laravel validation rules and return validation errors through Laravel's standard behavior.
 \- Return JSON with `response()->json(...)`, using `JsonResponse` return types where appropriate; use clear keyed response objects.
 \- Use singular PascalCase class names, camelCase methods/variables, and snake_case database/JSON fields. Admin controllers live under `App\Http\Controllers\Admin`; user API controllers live under `App\Http\Controllers\Api`.
-\- Write audit events only for real changes (including blocked write attempts); do not create audit rows for reads. Include action, subject/changed values, actor details when needed, and request context.
+\- Write audit events for real changes and the defined authentication events. Do not create audit rows for reads or impersonation. Include action, subject/changed values, actor details when needed, and request context.
 
 \## Rules for the AI agent
 
@@ -154,4 +185,13 @@ draft: the user will correct it
 \- Plan first and wait for approval before destructive commands
 
 \- Never touch rasinmvp from tests; never print secrets
+
+9. Process hygiene: before finishing any task, stop every dev server,
+   watcher or browser you started (Vite, php artisan serve, headless
+   browsers, test harnesses) and list what you stopped. Never leave a
+   server running.
+10. Fixed ports: the front end runs only on http://localhost:5173 and
+    the API only on http://localhost:8000. If a port is busy, stop and
+    tell me which process holds it; do not let a server move to another
+    port.
 

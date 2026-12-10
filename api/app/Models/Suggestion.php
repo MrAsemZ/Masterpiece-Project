@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Suggestion extends Model
 {
-    protected $fillable = ['user_id', 'transaction_id', 'suggested_category_id', 'approved_category_id', 'ai_model', 'confidence', 'status', 'approved_at'];
+    protected $fillable = ['user_id', 'transaction_id', 'suggested_category_id', 'approved_category_id', 'ai_model', 'source', 'reason', 'confidence', 'status', 'approved_at'];
 
     protected function casts(): array
     {

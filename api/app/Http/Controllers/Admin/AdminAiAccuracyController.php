@@ -4,20 +4,19 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Suggestion;
+use App\Services\AiAccuracy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 
 class AdminAiAccuracyController extends Controller
 {
-    public function __invoke(): JsonResponse
+    public function __invoke(AiAccuracy $accuracy): JsonResponse
     {
-        $approved = Suggestion::query()
-            ->where('status', 'approved')
-            ->get(['suggested_category_id', 'approved_category_id', 'ai_model', 'confidence']);
+        $approved = $accuracy->approvedSuggestions();
 
-        $overall = $this->summarize($approved);
+        $overall = $accuracy->summarize($approved);
         $byModel = $approved->groupBy(fn (Suggestion $suggestion) => $suggestion->ai_model ?: 'unknown')
-            ->map(fn (Collection $items) => $this->summarize($items));
+            ->map(fn (Collection $items) => $accuracy->summarize($items));
 
         $buckets = [
             '0-49' => $approved->filter(fn (Suggestion $item) => $item->confidence >= 0 && $item->confidence <= 49),
@@ -29,21 +28,8 @@ class AdminAiAccuracyController extends Controller
         return response()->json([
             'overall' => $overall,
             'by_ai_model' => $byModel,
-            'by_confidence_bucket' => collect($buckets)->map(fn (Collection $items) => $this->summarize($items)),
+            'by_confidence_bucket' => collect($buckets)->map(fn (Collection $items) => $accuracy->summarize($items)),
         ]);
     }
 
-    /** @param Collection<int, Suggestion> $suggestions @return array{approved:int, approved_without_category_change:int, accuracy_percentage:float} */
-    private function summarize(Collection $suggestions): array
-    {
-        $count = $suggestions->count();
-        $unchanged = $suggestions->filter(fn (Suggestion $suggestion) => $suggestion->suggested_category_id === $suggestion->approved_category_id
-        )->count();
-
-        return [
-            'approved' => $count,
-            'approved_without_category_change' => $unchanged,
-            'accuracy_percentage' => $count === 0 ? 0.0 : round(($unchanged / $count) * 100, 2),
-        ];
-    }
 }

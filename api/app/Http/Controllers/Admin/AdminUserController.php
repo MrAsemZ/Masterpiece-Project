@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminUserController extends Controller
 {
@@ -16,7 +17,7 @@ class AdminUserController extends Controller
     {
         $filters = $request->validated();
 
-        $users = User::query()->where('is_admin', false)
+        $users = User::query()->customers()
             ->withCount(['transactions', 'accounts'])
             ->when($filters['q'] ?? null, function ($query, string $term): void {
                 $search = '%'.$term.'%';
@@ -25,7 +26,7 @@ class AdminUserController extends Controller
                     ->orWhere('email', 'like', $search)
                     ->orWhere('business_name', 'like', $search));
             })
-            ->when(($filters['plan'] ?? null) === 'paid', fn ($query) => $query->whereNotNull('stripe_id'))
+            ->when(($filters['plan'] ?? null) === 'paid', fn ($query) => $query->paying())
             ->when(($filters['plan'] ?? null) === 'trial', fn ($query) => $query->whereNull('stripe_id'))
             ->when($filters['status'] ?? null, function ($query, string $status): void {
                 match ($status) {
@@ -58,46 +59,34 @@ class AdminUserController extends Controller
 
     public function suspend(User $user, Request $request): JsonResponse
     {
-        abort_if($user->is_admin, 404);
-        abort_if(
-            (int) $request->user()->getKey() === (int) $user->getKey(),
-            403,
-            'You cannot suspend your own account.',
-        );
-        abort_if($user->is_admin, 403, 'Admin accounts cannot be suspended.');
-
-        $auditLogger = app(AuditLogger::class);
-
-        return $auditLogger->withoutAutomaticAudit($user, function () use ($user, $request, $auditLogger): JsonResponse {
-            $before = ['suspended_at' => $user->suspended_at];
-            $user->forceFill(['suspended_at' => now()])->save();
-
-            $auditLogger->log(
-                'admin.user.suspended', $user, $before, ['suspended_at' => $user->suspended_at],
-                (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
-            );
-
-            return response()->json(['user' => $user->fresh()]);
-        });
+        return $this->setSuspension($user, $request, true);
     }
 
     public function unsuspend(User $user, Request $request): JsonResponse
     {
-        abort_if($user->is_admin, 404);
-        abort_if($user->is_admin, 403, 'Admin accounts cannot be unsuspended.');
+        return $this->setSuspension($user, $request, false);
+    }
 
-        $auditLogger = app(AuditLogger::class);
+    private function setSuspension(User $user, Request $request, bool $suspend): JsonResponse
+    {
+        return DB::transaction(function () use ($user, $request, $suspend): JsonResponse {
+            $user = User::query()->customers()->lockForUpdate()->findOrFail($user->getKey());
+            abort_if($suspend && $user->suspended_at !== null, 422, 'This account is already suspended.');
+            abort_if(! $suspend && $user->suspended_at === null, 422, 'This account is not suspended.');
 
-        return $auditLogger->withoutAutomaticAudit($user, function () use ($user, $request, $auditLogger): JsonResponse {
+            $auditLogger = app(AuditLogger::class);
             $before = ['suspended_at' => $user->suspended_at];
-            $user->forceFill(['suspended_at' => null])->save();
+            $auditLogger->withoutAutomaticAudit($user, function () use ($user, $suspend): void {
+                $user->forceFill(['suspended_at' => $suspend ? now() : null])->save();
+            });
 
             $auditLogger->log(
-                'admin.user.unsuspended', $user, $before, ['suspended_at' => null],
+                $suspend ? 'admin.user.suspended' : 'admin.user.unsuspended',
+                $user, $before, ['suspended_at' => $user->suspended_at],
                 (int) $user->getKey(), 'admin', (int) $request->user()->getKey(), request: $request
             );
 
-            return response()->json(['user' => $user->fresh()]);
+            return response()->json(['user' => $user]);
         });
     }
 }

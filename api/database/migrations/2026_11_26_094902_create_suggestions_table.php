@@ -18,6 +18,8 @@ return new class extends Migration
             $table->foreignId('suggested_category_id')->nullable()->constrained('categories')->nullOnDelete();
             $table->foreignId('approved_category_id')->nullable()->constrained('categories')->nullOnDelete();
             $table->string('ai_model')->nullable()->index();
+            $table->string('source')->nullable();
+            $table->string('reason')->nullable();
             $table->unsignedTinyInteger('confidence');
             $table->enum('status', ['pending', 'approved', 'rejected'])->default('pending');
             $table->timestamp('approved_at')->nullable();

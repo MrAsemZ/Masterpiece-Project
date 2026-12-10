@@ -1,0 +1,766 @@
+[
+  {
+    "width": 390,
+    "email": "test+1796048543412@example.com",
+    "result": "PASS",
+    "assertions": [
+      "Real registration 201; customer route /app and new-user checklist",
+      "Two identical same-day purchases retained; invalid line 4 shown; re-import adds zero rows and reports two duplicates",
+      "Real suggestions rendered; PATCH category persisted; one approval and one bulk approval; queue and badge clear",
+      "Transactions total remains two approved purchases; dollars rendered from cents; placeholder tax notice and disclaimer visible",
+      "Assistant message 201, persisted and chronological after reload; PATCH profile 200, name/business persisted after reload",
+      "Active dashboard honors state with null totals; real logout/login routes customer to /app; old /app/login redirects to unified /login"
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 401
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/register",
+        "status": 201
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/dashboard",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/imports",
+        "status": 202
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/imports/5",
+        "status": 200,
+        "supplemental": true
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/imports",
+        "status": 202
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "PATCH",
+        "url": "http://localhost:8000/api/review-queue/6/category",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/review-queue/6/approve",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/review-queue/approve-bulk",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/transactions",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-estimate",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-payments?year=2026",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/assistant/messages",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/assistant/messages",
+        "status": 201
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/assistant/messages",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-estimate",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "PATCH",
+        "url": "http://localhost:8000/api/profile",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-estimate",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/chart-of-accounts",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/dashboard",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/logout",
+        "status": 204
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 401
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/login",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/dashboard",
+        "status": 200
+      }
+    ],
+    "screenshots": [
+      "1796048543022-390-registration.png",
+      "1796048543022-390-dashboard-new.png",
+      "1796048543022-390-import-row-error.png",
+      "1796048543022-390-reimport-deduplicated.png",
+      "1796048543022-390-review-suggestions.png",
+      "1796048543022-390-review-cleared.png",
+      "1796048543022-390-transactions.png",
+      "1796048543022-390-tax-placeholder.png",
+      "1796048543022-390-assistant.png",
+      "1796048543022-390-profile-saved.png",
+      "1796048543022-390-accounts.png",
+      "1796048543022-390-dashboard-active.png"
+    ],
+    "firstImport": {
+      "id": 5,
+      "account_id": 39,
+      "original_filename": "integration-purchases.csv",
+      "status": "completed",
+      "total_rows": 3,
+      "imported_rows": 2,
+      "skipped_rows": 1,
+      "categorized_rows": 2,
+      "pending_review_count": 2,
+      "row_issues": [
+        {
+          "line": 4,
+          "description": "Invalid row",
+          "reason": "Use a valid date in YYYY-MM-DD format."
+        }
+      ],
+      "failure_message": null
+    },
+    "repeatImport": {
+      "id": 6,
+      "account_id": 39,
+      "original_filename": "integration-purchases.csv",
+      "status": "completed",
+      "total_rows": 3,
+      "imported_rows": 0,
+      "skipped_rows": 3,
+      "categorized_rows": 0,
+      "pending_review_count": 0,
+      "row_issues": [
+        {
+          "line": 2,
+          "description": "Adobe software subscription",
+          "reason": "Duplicate transaction."
+        },
+        {
+          "line": 3,
+          "description": "Adobe software subscription",
+          "reason": "Duplicate transaction."
+        },
+        {
+          "line": 4,
+          "description": "Invalid row",
+          "reason": "Use a valid date in YYYY-MM-DD format."
+        }
+      ],
+      "failure_message": null
+    },
+    "reviewIds": [
+      6,
+      5
+    ]
+  },
+  {
+    "width": 1440,
+    "email": "test+1796048544462@example.com",
+    "result": "PASS",
+    "assertions": [
+      "Real registration 201; customer route /app and new-user checklist",
+      "Two identical same-day purchases retained; invalid line 4 shown; re-import adds zero rows and reports two duplicates",
+      "Real suggestions rendered; PATCH category persisted; one approval and one bulk approval; queue and badge clear",
+      "Transactions total remains two approved purchases; dollars rendered from cents; placeholder tax notice and disclaimer visible",
+      "Assistant message 201, persisted and chronological after reload; PATCH profile 200, name/business persisted after reload",
+      "Active dashboard honors state with null totals; real logout/login routes customer to /app; old /app/login redirects to unified /login"
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 401
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/register",
+        "status": 201
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/dashboard",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/imports",
+        "status": 202
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/imports/7",
+        "status": 200,
+        "supplemental": true
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/imports",
+        "status": 202
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/accounts?importable=true",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "PATCH",
+        "url": "http://localhost:8000/api/review-queue/8/category",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/review-queue/8/approve",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/review-queue/approve-bulk",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue?page=1",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/categories",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/transactions",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-estimate",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-payments?year=2026",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/assistant/messages",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/api/assistant/messages",
+        "status": 201
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/assistant/messages",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-estimate",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "PATCH",
+        "url": "http://localhost:8000/api/profile",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/tax-estimate",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/chart-of-accounts",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/dashboard",
+        "status": 200
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/logout",
+        "status": 204
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/review-queue",
+        "status": 401
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/sanctum/csrf-cookie",
+        "status": 204
+      },
+      {
+        "method": "POST",
+        "url": "http://localhost:8000/login",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/user",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "url": "http://localhost:8000/api/dashboard",
+        "status": 200
+      }
+    ],
+    "screenshots": [
+      "1796048543022-1440-registration.png",
+      "1796048543022-1440-dashboard-new.png",
+      "1796048543022-1440-import-row-error.png",
+      "1796048543022-1440-reimport-deduplicated.png",
+      "1796048543022-1440-review-suggestions.png",
+      "1796048543022-1440-review-cleared.png",
+      "1796048543022-1440-transactions.png",
+      "1796048543022-1440-tax-placeholder.png",
+      "1796048543022-1440-assistant.png",
+      "1796048543022-1440-profile-saved.png",
+      "1796048543022-1440-accounts.png",
+      "1796048543022-1440-dashboard-active.png"
+    ],
+    "firstImport": {
+      "id": 7,
+      "account_id": 58,
+      "original_filename": "integration-purchases.csv",
+      "status": "completed",
+      "total_rows": 3,
+      "imported_rows": 2,
+      "skipped_rows": 1,
+      "categorized_rows": 2,
+      "pending_review_count": 2,
+      "row_issues": [
+        {
+          "line": 4,
+          "description": "Invalid row",
+          "reason": "Use a valid date in YYYY-MM-DD format."
+        }
+      ],
+      "failure_message": null
+    },
+    "repeatImport": {
+      "id": 8,
+      "account_id": 58,
+      "original_filename": "integration-purchases.csv",
+      "status": "completed",
+      "total_rows": 3,
+      "imported_rows": 0,
+      "skipped_rows": 3,
+      "categorized_rows": 0,
+      "pending_review_count": 0,
+      "row_issues": [
+        {
+          "line": 2,
+          "description": "Adobe software subscription",
+          "reason": "Duplicate transaction."
+        },
+        {
+          "line": 3,
+          "description": "Adobe software subscription",
+          "reason": "Duplicate transaction."
+        },
+        {
+          "line": 4,
+          "description": "Invalid row",
+          "reason": "Use a valid date in YYYY-MM-DD format."
+        }
+      ],
+      "failure_message": null
+    },
+    "reviewIds": [
+      8,
+      7
+    ]
+  }
+]

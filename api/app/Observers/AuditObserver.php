@@ -83,7 +83,7 @@ class AuditObserver
     /** @param array<string, mixed> $attributes @return array<string, mixed> */
     private function auditableAttributes(array $attributes): array
     {
-        unset($attributes['updated_at']);
+        unset($attributes['updated_at'], $attributes['last_active_at'], $attributes['sms_phone']);
 
         return $this->logger->withoutSecrets($attributes);
     }

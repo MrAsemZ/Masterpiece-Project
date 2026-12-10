@@ -16,7 +16,7 @@ class AdminOverviewController extends Controller
     {
         return response()->json([
             'users' => User::query()->where('is_admin', false)->count(),
-            'paying_users' => User::query()->where('is_admin', false)->whereNotNull('stripe_id')->count(),
+            'paying_users' => User::query()->customers()->paying()->count(),
             'suspended_users' => User::query()
                 ->where('is_admin', false)
                 ->whereNull('anonymized_at')

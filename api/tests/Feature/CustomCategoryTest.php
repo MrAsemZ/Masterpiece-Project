@@ -45,11 +45,29 @@ class CustomCategoryTest extends TestCase
         $creator = app(CustomCategoryCreator::class);
 
         $aiCategory = $creator->create($user, 'AI expense label', 'expense', 'ai', 12);
-        $this->assertSame(100, $aiCategory->deductible_percentage);
+        $this->assertSame(0, $aiCategory->fresh()->deductible_percentage);
         $this->assertFalse($aiCategory->is_reviewed);
 
-        $excluded = $creator->create($user, 'Personal transfer', 'excluded');
+        $excluded = $creator->create($user, 'Personal transfer', 'excluded', 'ai', 12);
+        $this->assertSame(0, $excluded->deductible_percentage);
+        $this->assertFalse($excluded->is_reviewed);
         $this->assertNull($excluded->account_code);
         $this->assertDatabaseMissing('accounts', ['category_id' => $excluded->getKey()]);
+    }
+
+    public function test_creating_an_ai_expense_directly_starts_unreviewed(): void
+    {
+        $user = User::factory()->create();
+        $category = Category::create([
+            'user_id' => $user->getKey(),
+            'name' => 'AI expense',
+            'kind' => 'expense',
+            'created_by' => 'ai',
+            'deductible_percentage' => 100,
+            'is_reviewed' => true,
+        ]);
+
+        $this->assertSame(0, $category->fresh()->deductible_percentage);
+        $this->assertFalse($category->fresh()->is_reviewed);
     }
 }

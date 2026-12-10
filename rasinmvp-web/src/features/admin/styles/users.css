@@ -1,0 +1,122 @@
+.users-toolbar {
+  margin-bottom: 16px;
+}
+
+.users-ledger > .table-note {
+  padding: 10px 16px;
+  color: var(--muted);
+}
+
+.users-ledger th,
+.user-detail .table-card th {
+  border-block: 1px solid var(--ledger-rule);
+  background: var(--ledger-paper);
+}
+
+.users-ledger td,
+.user-detail .table-card td,
+.user-detail .simple-list li + li {
+  border-color: var(--ledger-rule);
+}
+
+.users-ledger .user-list-table td[data-label="Actions"],
+.users-ledger .user-list-table th:last-child {
+  width: 88px;
+}
+
+.users-ledger .user-list-table .user-email .copy-button,
+.users-ledger .user-id .copy-button,
+.user-detail-contact .copy-button {
+  flex: none;
+}
+
+.user-detail-header {
+  margin-bottom: 12px;
+}
+
+.user-detail-identity {
+  min-width: 0;
+}
+
+.user-detail-heading,
+.user-detail-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+
+.user-detail-heading h1,
+.user-detail-contact .copy-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-detail-contact {
+  margin-top: 4px;
+}
+
+.user-detail-facts {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 0 12px;
+  margin: 0;
+  border: 1px solid var(--ledger-rule);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.user-detail-facts > div {
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.user-detail-facts > div + div {
+  border-inline-start: 1px solid var(--ledger-rule);
+}
+
+.user-detail-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.user-detail-facts dd {
+  margin: 3px 0 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.user-detail .account-status-card > .button {
+  margin-top: 12px;
+}
+
+@media (max-width: 1024px) {
+  .user-detail-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-inline: 8px;
+  }
+
+  .user-detail-facts > div:nth-child(3n + 1) {
+    border-inline-start: 0;
+  }
+
+  .user-detail-facts > div:nth-child(n + 4) {
+    border-top: 1px solid var(--ledger-rule);
+  }
+}
+
+@media (max-width: 640px) {
+  .user-detail-header {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .user-detail-facts > div {
+    padding: 8px;
+  }
+
+  .user-detail .user-tabs {
+    margin-top: 16px;
+  }
+}

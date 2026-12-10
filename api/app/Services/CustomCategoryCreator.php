@@ -15,6 +15,7 @@ class CustomCategoryCreator
         string $kind,
         string $createdBy = 'user',
         ?int $deductiblePercentage = null,
+        bool $isReviewed = true,
     ): Category {
         if (! in_array($kind, ['income', 'expense', 'excluded'], true)) {
             throw ValidationException::withMessages(['kind' => 'The selected category kind is invalid.']);
@@ -24,10 +25,10 @@ class CustomCategoryCreator
             throw ValidationException::withMessages(['created_by' => 'Custom categories must be created by a user or AI.']);
         }
 
-        return DB::transaction(function () use ($owner, $name, $kind, $createdBy, $deductiblePercentage): Category {
+        return DB::transaction(function () use ($owner, $name, $kind, $createdBy, $deductiblePercentage, $isReviewed): Category {
             $lockedOwner = User::query()->whereKey($owner->getKey())->lockForUpdate()->firstOrFail();
-            $deductiblePercentage = $createdBy === 'ai'
-                ? ($kind === 'expense' ? 100 : 0)
+            $deductiblePercentage = $createdBy === 'ai' || $kind === 'excluded' || ! $isReviewed
+                ? 0
                 : ($deductiblePercentage ?? ($kind === 'expense' ? 100 : 0));
 
             if ($deductiblePercentage < 0 || $deductiblePercentage > 100) {
@@ -40,7 +41,7 @@ class CustomCategoryCreator
                 'kind' => $kind,
                 'deductible_percentage' => $deductiblePercentage,
                 'created_by' => $createdBy,
-                'is_reviewed' => $createdBy !== 'ai',
+                'is_reviewed' => $createdBy !== 'ai' && $isReviewed,
             ]);
 
             return $category;

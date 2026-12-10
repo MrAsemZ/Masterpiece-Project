@@ -3,6 +3,7 @@
 use App\Http\Middleware\BlockSuspendedUser;
 use App\Http\Middleware\BlockWritesWhileImpersonating;
 use App\Http\Middleware\EnsureAdmin;
+use App\Http\Middleware\TrackLastActive;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->appendToGroup('api', BlockSuspendedUser::class);
         $middleware->appendToGroup('api', BlockWritesWhileImpersonating::class);
+        $middleware->appendToGroup('api', TrackLastActive::class);
         $middleware->appendToGroup('web', BlockSuspendedUser::class);
         $middleware->appendToGroup('web', BlockWritesWhileImpersonating::class);
     })

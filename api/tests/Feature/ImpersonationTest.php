@@ -80,6 +80,24 @@ class ImpersonationTest extends TestCase
         $this->assertSame($auditCountBefore, AuditLog::query()->count());
     }
 
+    public function test_closed_customer_cannot_be_impersonated(): void
+    {
+        [$admin, $user] = $this->createAdminAndUser();
+        $user->forceFill(['anonymized_at' => now()])->save();
+        $this->withHeader('Origin', 'http://localhost:5173');
+        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
+        $auditCount = AuditLog::query()->count();
+
+        $this->postJson('/api/admin/impersonate/'.$user->getKey())
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Closed users cannot be impersonated.');
+        $this->getJson('/api/user')
+            ->assertJsonPath('user.id', $admin->getKey())
+            ->assertJsonPath('impersonating', null);
+
+        $this->assertSame($auditCount, AuditLog::query()->count());
+    }
+
     /** @return array{User, User} */
     private function createAdminAndUser(): array
     {

@@ -1,0 +1,127 @@
+import { Link } from 'react-router-dom';
+import { Card, CopyButton, ErrorPanel, LoadingTable, PageTitle, SampleData, Skeleton, StatePanel, StatusBadge } from '../../components/ui';
+import { useOverview, useOverviewSupplement } from './hooks';
+import { endpointUsesMock } from './mockConfig';
+import './styles/shell-overview.css';
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const currencyFormat = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
+
+function DateText({ value }) {
+  return <time dateTime={value}>{dateFormat.format(new Date(value))}</time>;
+}
+
+function TrendLine({ trend }) {
+  const min = Math.min(...trend.values);
+  const range = Math.max(...trend.values) - min;
+  const points = trend.values.map((value, index) => {
+    const x = 3 + index * 74 / Math.max(trend.values.length - 1, 1);
+    const y = range ? 24 - (value - min) * 20 / range : 14;
+    return `${x},${y}`;
+  });
+  return <div className="overview-trend">
+    <span className="overview-trend-chip">{trend.label}</span>
+    <svg viewBox="0 0 80 28" aria-hidden="true">
+      <polyline points={points.join(' ')} />
+    </svg>
+  </div>;
+}
+
+/**
+ * @typedef {Object} MetricProps
+ * @property {string} label
+ * @property {string} value
+ * @property {string} [detail]
+ * @property {boolean} [sample]
+ * @property {{label: string, values: number[]}} [trend]
+ */
+function Metric({ label, value, detail, sample = false, trend }) {
+  return <Card className="overview-metric">
+    <span className="overview-metric-label">{label}</span>
+    <div className="overview-metric-value">
+      <strong className="ledger-total">{value}</strong>
+      {sample && <SampleData />}
+    </div>
+    {detail && <small>{detail}</small>}
+    {sample && trend && <TrendLine trend={trend} />}
+  </Card>;
+}
+
+function OverviewSkeleton() {
+  return <>
+    <div className="overview-metric-grid">
+      {Array.from({ length: 6 }, (_, index) => <Card className="overview-metric" key={index}>
+        <Skeleton className="skeleton-short" />
+        <Skeleton />
+      </Card>)}
+    </div>
+    <div className="section-block"><LoadingTable rows={5} columns={4} /></div>
+  </>;
+}
+
+export function OverviewPage() {
+  const overview = useOverview();
+  const extra = useOverviewSupplement();
+  if (overview.isLoading) return <><PageTitle title="Overview" /><OverviewSkeleton /></>;
+  if (overview.isError || !overview.data) {
+    return <><PageTitle title="Overview" /><ErrorPanel error={overview.error} retry={() => void overview.refetch()} /></>;
+  }
+
+  const data = overview.data;
+  const metrics = extra.data;
+  const sample = endpointUsesMock('overviewSupplement');
+
+  return <>
+    <PageTitle title="Overview" description="Account and activity totals" />
+    <section className="overview-metric-grid" aria-label="Account and activity totals">
+      <Metric label="Users" value={data.users.toLocaleString()} />
+      <Metric label="Paying users" value={data.paying_users.toLocaleString()} />
+      <Metric label="Suspended users" value={data.suspended_users.toLocaleString()} />
+      <Metric label="Transactions" value={data.transactions.toLocaleString()} />
+      <Metric label="Pending suggestions" value={data.suggestions_pending.toLocaleString()} />
+      <Metric label="Audit events" value={data.audit_events.toLocaleString()} />
+    </section>
+    <section className="section-block" aria-labelledby="additional-metrics">
+      <div className="section-heading overview-section-heading">
+        <h2 id="additional-metrics">Revenue, signups and AI quality</h2>
+        <Link to="/admin/ai-accuracy">View AI accuracy</Link>
+      </div>
+      {extra.isLoading ? <StatePanel kind="loading" title="Loading additional metrics…" />
+        : extra.isError ? <ErrorPanel error={extra.error} retry={() => void extra.refetch()} />
+        : metrics ? <div className="overview-metric-grid overview-supplement-grid">
+          <Metric label="Monthly recurring revenue" value={currencyFormat.format(metrics.mrr_cents / 100)} trend={metrics.trends.mrr} sample={sample} />
+          <Metric label="Signups this week" value={metrics.signups_this_week.toLocaleString()} trend={metrics.trends.signups} sample={sample} />
+          <Metric label="Approved without edits" value={`${metrics.ai_accuracy_percentage}%`} detail={`${metrics.accuracy_approved.toLocaleString()} of ${metrics.accuracy_total.toLocaleString()} approvals`} sample={sample} />
+        </div> : <StatePanel title="Waiting for the overview metrics API" />}
+    </section>
+    <div className="overview-ledger-lists section-block">
+      <Card>
+        <div className="card-heading overview-section-heading"><h2>Latest signups</h2><Link to="/admin/users">View users</Link></div>
+        {data.latest_signups.length ? <ul className="overview-ledger-rows">
+          {data.latest_signups.map(user => <li className="overview-ledger-row" key={user.id}>
+            <div>
+              <Link className="overview-row-title" to={`/admin/users/${user.id}`}>{user.name}</Link>
+              <div className="overview-row-meta">
+                <span className="overview-copy"><span>{user.email}</span><CopyButton value={user.email} label={`email for ${user.name}`} /></span>
+                <span className="overview-copy">ID #{user.id}<CopyButton value={user.id} label={`user ID ${user.id}`} /></span>
+              </div>
+            </div>
+            <DateText value={user.created_at} />
+          </li>)}
+        </ul> : <StatePanel title="No signups yet" detail="New accounts will appear here." />}
+      </Card>
+      <Card>
+        <div className="card-heading overview-section-heading"><h2>Recent import errors</h2><span className="muted">{data.recent_import_errors.length} logged</span></div>
+        {data.recent_import_errors.length ? <ul className="overview-ledger-rows">
+          {data.recent_import_errors.map(item => <li className="overview-ledger-row" key={item.id}>
+            <div>
+              <strong className="overview-row-title">{item.original_filename ?? `Import #${item.id}`}</strong>
+              <div className="overview-row-meta"><span className="overview-copy">User #{item.user_id}<CopyButton value={item.user_id} label={`user ID ${item.user_id}`} /></span></div>
+            </div>
+            <div className="row-end"><StatusBadge status={item.status} tone="red" /><DateText value={item.created_at} /></div>
+          </li>)}
+        </ul> : <StatePanel title="No recent import errors" />}
+      </Card>
+    </div>
+  </>;
+}

@@ -23,10 +23,7 @@ class Category extends Model
             }
 
             if ($category->created_by === 'ai') {
-                $category->deductible_percentage = match ($category->kind) {
-                    'expense' => 100,
-                    default => 0,
-                };
+                $category->deductible_percentage = 0;
                 $category->is_reviewed = false;
             } else {
                 $category->is_reviewed ??= true;

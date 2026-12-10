@@ -16,6 +16,7 @@ class ImpersonationController extends Controller
         abort_if($user->is_admin, 404);
         abort_if($user->is_admin, 403, 'Admin accounts cannot be impersonated.');
         abort_if($request->session()->has('admin_impersonator_id'), 409, 'Already impersonating a user.');
+        abort_if($user->anonymized_at !== null, 403, 'Closed users cannot be impersonated.');
         abort_if($user->suspended_at !== null, 422, 'Suspended users cannot be impersonated.');
 
         $admin = $request->user();

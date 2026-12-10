@@ -1,0 +1,130 @@
+# Customer app status — 2026-11-30
+
+## Bank connections — 2026-12-03
+
+Dashboard onboarding, customer navigation, and the CSV import page now lead to the Bank connections screen. The screen loads Plaid Link on demand, shows connection status and the last successful sync, links into review, and offers CSV as a fallback. It blocks linking and manual sync during impersonation. The shared customer shell stylesheet is loaded from CustomerLayout.
+
+Build passed (`✓ built in 331ms`). Lint exited 0 with existing unused-variable warnings in CustomerAuthPage and AdminLayout. The [browser fixture harness](bank-browser-proof.cjs) passed at 390px, 768px and 1440px. It checks Link-token failure, cancellation, duplicate success callbacks, token exchange, first and manual sync, reconnect guidance, CSV navigation, read-only mode and shell layout. It serves the compiled app through browser interception and closes Edge when done.
+
+Live Plaid credentials and webhook setup are pending. See [Sandbox setup](../../docs/plaid-sandbox.md).
+
+Files changed in this pass:
+
+- `src/App.jsx` adds the lazy bank connections route.
+- `src/features/app/CustomerLayout.jsx` links to bank connections and loads the customer shell stylesheet.
+- `src/features/app/DashboardPage.jsx` leads onboarding into bank connections and keeps the CSV option.
+- `src/features/app/dashboard-auth.css` lays out the two onboarding choices.
+- `src/features/app/ImportPage.jsx` links back to automatic bank updates.
+- `src/features/app/mockConfig.js` registers the live API paths.
+- `src/features/app/BankConnectionsPage.jsx` renders bank status and connects the Link and sync actions.
+- `src/features/app/plaidLink.js` loads the official browser SDK when requested.
+- `src/features/app/bank-connections.css` styles the responsive bank connection screen.
+- `docs/bank-browser-proof.cjs` verifies the fixture flow in Edge.
+- `DESIGN.md` records banking and onboarding design choices.
+- `docs/status-web.md` records the frontend verification.
+- Root `PROJECT_PLAN.md` records the completed slice and the pending live check.
+- Root `docs/plaid-sandbox.md` documents setup and verification limits.
+- Root `docs/user-app-endpoints.md` links the bank connection contract.
+
+## Integration pass (current)
+
+Implemented endpoints now use the real API by default; only missing billing/account-creation routes remain mocked/unavailable. The simulated customer session has been removed. `/login` is shared by admins/customers; `/app/login` redirects to it. Profile saves use PATCH `/api/profile`. Dashboard state, immediate import completion, saved categories, category confirmation/rejection, tax placeholders/payments, merchant rules and chronological assistant history are integrated.
+
+**Executed:** build PASS (`✓ built in 304ms`, 2387 modules); lint PASS (`> oxlint`, no diagnostics); full real-API pointer flow PASS at 390 and 1440. Both final runs verified registration, same-day duplicate preservation, invalid row, re-import deduplication, suggestions/category patch, single/bulk approval, cleared badge, transactions, placeholder tax, assistant persistence, profile persistence and real login. No stubs were used in those runs.
+
+See [endpoint comparison](integration-endpoints.md) and [integration notes/evidence/retained test customers](integration-notes.md). API calculations and assistant responses remain explicit placeholders; billing and account creation still lack routes. Owner will check impersonation manually. Newly wired tax-payment, merchant-rule and category-confirmation/rejection writes are marked UNVERIFIED end to end in that report.
+
+The earlier section below records the initial mock-based build and is historical; its mock defaults and pending-route list are superseded by the integration report.
+
+Implemented inside `rasinmvp-web` only. No git commands, package installations, API/database changes, or edits to PROJECT_PLAN.md. Three subagents owned separate screen files and CSS; the primary agent integrated shared code and routing.
+
+## Delivered
+
+- Customer routes under `/app`: login, sign-up with business name and federal-only notice, forgot/reset password, dashboard, import, review, transactions, tax, assistant, profile/billing, help and accounts. Existing `/login` remains the admin sign-in; admins route to `/admin` and customers to `/app`.
+- Ledger shell, queue count, Advanced accounts navigation and separate quiet navigation row on smaller screens.
+- New-user checklist and active dashboard; uploaded/processing/completed/failed import rendering; category selection/creation, single approval and confirmed bulk approval; A/E/arrows shortcuts; transaction filters and pagination.
+- Tax amounts and totals are response fields formatted from cents, with the requested disclaimer. No tax or monetary aggregate calculations were implemented.
+- Assistant replies/provenance; profile/password forms; billing data and portal/receipt wiring; glossary copied from old Help; accounts and add-account dialog.
+- Loading, error and empty rendering for data-backed screens. Radix dialogs close on Escape and return focus. Impersonation banner and disabled customer action controls with a shared reason, plus write rejection in the customer client. Banner Exit remains enabled.
+- Per-endpoint switches in `src/features/app/mockConfig.ts`. Flags default to sample mode; setting an endpoint's `mock` to false sends its real request through the existing cookie API client. `VITE_USE_MOCKS=false` disables all customer mocks. `/api/user` stays live unless a mock login/registration explicitly established a demo session. The demo marker is stored in sessionStorage; passwords are not stored. Mock financial responses reuse the supplied fixtures and stay labeled Sample data.
+- Approval/import invalidates all customer query caches, including inactive dashboard/tax queries.
+
+## Executed verification
+
+Build: **PASS**, `rtk proxy npm run build`, exit 0. Final line: `✓ built in 304ms` (2385 modules transformed).
+
+Lint: **PASS**, `rtk proxy npm run lint`, exit 0. Final output: `> oxlint`; no warnings or errors.
+
+Browser: **PASS**, `rtk proxy node docs/customer-browser-proof.cjs`, exit 0. Uses the already-installed Playwright runtime and Edge, not a new package. Tests replace endpoint flags in browser-served source, intercept `http://localhost:8000` requests, and never contact the database. Action buttons use actual `page.mouse.click` coordinates; file selection uses Playwright's file-input API; category changes use the focused native select's keyboard controls after a pointer click on Edit category.
+
+| Width | Result | Executed assertions | Evidence |
+| --- | --- | --- | --- |
+| 390 | PASS | Sign-up payload/business name and notice; new dashboard; multipart upload and processing/done; create category; change category and approve one; confirm bulk high confidence; empty queue; tax cents and disclaimer; active dashboard; support screens; error retry; impersonation controls and zero writes; no horizontal overflow or page errors | [Review](evidence-customer/390-review.png), [tax](evidence-customer/390-tax.png), [read-only](evidence-customer/390-impersonation-review.png) |
+| 768 | PASS | Same demo path and assertions; both dialogs' Escape/focus return | [Review](evidence-customer/768-review.png), [tax](evidence-customer/768-tax.png), [read-only](evidence-customer/768-impersonation-review.png) |
+| 1440 | PASS | Same demo path and assertions; both dialogs' Escape/focus return | [Review](evidence-customer/1440-review.png), [tax](evidence-customer/1440-tax.png), [read-only](evidence-customer/1440-impersonation-review.png) |
+| 390, default mocks | PASS | Pointer login and labeled active dashboard with no live API access | [Screenshot](evidence-customer/390-default-mock-dashboard.png), [result](evidence-customer/default-mock.json) |
+
+Final browser output:
+
+```text
+PASS 390: signup, upload, single/bulk approval, category change, tax, responsive screenshots, impersonation; no page errors
+PASS 768: signup, upload, single/bulk approval, category change, tax, responsive screenshots, impersonation; no page errors
+PASS 1440: signup, upload, single/bulk approval, category change, tax, responsive screenshots, impersonation; no page errors
+PASS default mock: pointer login and labeled active dashboard without live API
+```
+
+[Captured request URLs, assertions and screenshot filenames](evidence-customer/results.json). Examples include `POST http://localhost:8000/register`, `POST http://localhost:8000/api/imports`, `POST http://localhost:8000/api/categories`, `POST http://localhost:8000/api/review-queue/552/approve`, `POST http://localhost:8000/api/review-queue/approve-bulk`, and `GET http://localhost:8000/api/tax-estimate`. The harness asserts category ID 3 for the single approval and only high-confidence transaction 551 for bulk approval. It records URLs only, never credentials or auth payloads.
+
+The initial browser passes exposed and led to fixes for the zero category selection fallback and stale inactive dashboard queries. Screenshots visually inspected include phone/desktop review and tablet tax. Screenshot coverage is not a full WCAG audit; contrast and assistive-technology certification remain UNVERIFIED.
+
+## Contract requests and remaining verification
+
+1. **New contract needed:** `POST /api/categories`, body `{ name, kind: 'income' | 'expense' | 'excluded' }`, response `{ category: Category }`. The demo returns an unreviewed category with 0% deduction; the owner must confirm real creation/review semantics. No API implementation added.
+2. **Existing draft extension:** Fortify `PUT /user/profile-information` needs `business_name`. Until supported, leave this endpoint mocked or expect a server validation/contract limitation.
+3. Proposed customer endpoints, including billing/assistant and owner-calculated figures/posting, still need backend implementation and contract confirmation. Real password reset email/token issuance, profile/password saves, billing portal/receipts, account creation, import failures and admin-to-customer impersonation lifecycle are **UNVERIFIED against a real API**. The banner/read-only checks are verified from stubbed `/api/user` responses.
+4. Confirm draft fields `merchant`, `reason`, confidence bands, import progress/capabilities and upload limits as already noted in the root contract. The UI does not invent upload-size limits.
+5. Help preserves all 11 supplied definitions, including their numerical examples. **Owner review needed:** legacy Help's 2026 standard deduction is $16,100; `sampleTaxEstimate` supplies $16,000. The app does not override either source or calculate a replacement. The legacy confidence threshold/QBI claims also require owner confirmation before production.
+6. Sample billing portal/receipts are disabled with an explanation. They cannot produce real billing changes or documents. Sample reset requests explicitly say no real email/password change occurred.
+7. Tax is display-only in this task; no payment-entry UI, category deduction-review form, account closure, or new backend features were added.
+
+Manual checks before release: real Sanctum registration/login/reset and admin routing; actual CSV rejection/polling and large queues; keyboard A/E/arrows during rapid approvals; real profile/password/billing/account writes; real impersonation start/Exit; screen-reader and contrast review. No live backend behavior is claimed passing.
+
+## Files changed
+
+- `src/App.tsx` — customer routes, lazy screens and role-aware home redirect.
+- `src/features/auth/AuthProvider.tsx` — demo-aware customer sessions, read-only client state and customer cache clearing.
+- `src/features/auth/LoginPage.tsx` — clear demo session after successful real admin login.
+- `src/features/app/CustomerLayout.tsx` — customer shell, role guard, queue badge, impersonation banner and invalidation.
+- `src/features/app/customer-shell.css` — responsive customer navigation and shell styling.
+- `src/features/app/CustomerAuthPage.tsx` — registration/login/reset forms and sample messaging.
+- `src/features/app/DashboardPage.tsx` — first-use checklist and active dashboard.
+- `src/features/app/TaxPage.tsx` — response-only tax estimate and recorded payments.
+- `src/features/app/dashboard-auth.css` — scoped dashboard, auth and tax styling.
+- `src/features/app/ImportPage.tsx` — CSV upload and import lifecycle.
+- `src/features/app/ReviewPage.tsx` — review controls, keyboard handling and dialogs.
+- `src/features/app/TransactionsPage.tsx` — filters, pagination and responsive rows.
+- `src/features/app/import-review.css` — scoped import/review/transactions styling.
+- `src/features/app/AssistantPage.tsx` — conversation, replies and provenance.
+- `src/features/app/ProfilePage.tsx` — account/password forms and billing.
+- `src/features/app/HelpPage.tsx` — reference glossary and CSV guidance.
+- `src/features/app/AccountsPage.tsx` — account groups and creation dialog.
+- `src/features/app/support-pages.css` — scoped support-screen styling.
+- `src/features/app/client.ts` — real request dispatch, demo fixtures/state and read-only write guard.
+- `src/features/app/mockConfig.ts` — per-endpoint method/path/mock map.
+- `src/features/app/data.ts` — typed query hook and cents formatter.
+- `src/features/app/shared.tsx` — loading/error/sample/read-only action components.
+- `src/features/app/useCustomer.ts` — shared impersonation state and reason.
+- `DESIGN.md` — customer ledger and responsive/read-only rules.
+- `docs/customer-browser-proof.cjs` — reproducible pointer-driven browser proof.
+- `docs/evidence-customer/*.png` — captured screenshots at the requested sizes.
+- `docs/evidence-customer/results.json` and `default-mock.json` — executed assertions and request URLs.
+- `docs/status-web.md` — this report.
+- `dist/` — regenerated production build outputs.
+
+The supplied `types.ts` and `mocks.ts` are unchanged. No shared admin screen implementation or owner calculation code was modified.
+
+## Process cleanup
+
+Port 5173 was held by existing `node.exe` PID 21332. The attempted Vite start exited with `Port 5173 is already in use`; no alternate port was used. The user explicitly authorized reuse after the served CustomerLayout source was confirmed to belong to this checkout. That pre-existing server was not started or stopped by this task.
+
+All Edge browser instances started by the launch check and test harness were closed. All test harness/build/lint processes exited. No owned dev server, watcher, browser or harness remains running.

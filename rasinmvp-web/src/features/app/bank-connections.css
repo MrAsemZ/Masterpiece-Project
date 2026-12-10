@@ -1,0 +1,112 @@
+.bank-connections .bank-connection-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(200px, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.bank-connections .bank-connection-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.bank-connections .bank-connection-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.bank-connections .bank-connection-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, auto) auto;
+  align-items: start;
+  gap: 12px;
+  border-block-start: 1px solid var(--ledger-rule);
+  padding-block: 12px;
+}
+
+.bank-connections .bank-connection-row h3 {
+  font-size: 14px;
+  font-weight: 650;
+  margin-block-end: 4px;
+}
+
+.bank-connections .bank-connection-sync {
+  margin: 0;
+}
+
+.bank-connections .bank-connection-sync dt,
+.bank-connections .bank-connection-note {
+  font-size: 12px;
+}
+
+.bank-connections .bank-connection-sync dt {
+  color: var(--muted);
+}
+
+.bank-connections .bank-connection-sync dd {
+  margin: 2px 0 0;
+}
+
+.bank-connections .bank-connection-guidance {
+  margin-top: 6px;
+}
+
+.bank-connections .bank-connection-attention {
+  color: var(--accent-text);
+}
+
+.bank-connections .bank-connection-message,
+.bank-connections .bank-connection-error {
+  padding: 8px 12px;
+  margin-block-end: 12px;
+  border-inline-start: 2px solid currentColor;
+}
+
+.bank-connections .bank-connection-message {
+  color: var(--primary);
+  background: var(--green-tint);
+}
+
+.bank-connections .bank-connection-error {
+  color: var(--error);
+}
+
+.bank-connections .bank-connection-note {
+  margin-block-start: 12px;
+}
+
+.bank-connections .bank-connection-alternatives div {
+  border-block-start: 1px solid var(--ledger-rule);
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+}
+
+.bank-connections .bank-connection-alternatives a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 1100px) {
+  .bank-connections .bank-connection-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .bank-connections .bank-connection-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bank-connections .bank-connection-row .button {
+    justify-self: start;
+  }
+}

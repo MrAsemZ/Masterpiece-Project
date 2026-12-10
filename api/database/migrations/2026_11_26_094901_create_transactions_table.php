@@ -19,11 +19,13 @@ return new class extends Migration
             $table->foreignId('category_id')->nullable()->constrained()->nullOnDelete();
             $table->date('transacted_at');
             $table->string('description');
+            $table->string('merchant')->nullable();
             $table->bigInteger('amount_cents');
             $table->string('fingerprint', 64)->index();
             $table->unsignedInteger('occurrence_index')->default(0);
             $table->enum('status', ['pending', 'approved'])->default('pending');
             $table->index(['user_id', 'transacted_at']);
+            $table->unique(['account_id', 'fingerprint']);
             $table->timestamps();
         });
     }

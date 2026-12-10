@@ -3,8 +3,29 @@
 use App\Http\Controllers\Admin\AdminAiAccuracyController;
 use App\Http\Controllers\Admin\AdminAuditLogController;
 use App\Http\Controllers\Admin\AdminOverviewController;
+use App\Http\Controllers\Admin\AdminOverviewMetricsController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ImpersonationController;
+use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\BillingCheckoutController;
+use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\ChartOfAccountsController;
+use App\Http\Controllers\Api\ChatController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DailyDigestController;
+use App\Http\Controllers\Api\ImportController;
+use App\Http\Controllers\Api\PlaidConnectionController;
+use App\Http\Controllers\Api\PlaidWebhookController;
+use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\ReviewQueueController;
+use App\Http\Controllers\Api\RuleController;
+use App\Http\Controllers\Api\SmsSecurityController;
+use App\Http\Controllers\Api\StripeWebhookController;
+use App\Http\Controllers\Api\TaxController;
+use App\Http\Controllers\Api\TaxPaymentController;
+use App\Http\Controllers\Api\TransactionController;
+use App\Http\Middleware\EnsureCustomer;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -28,8 +49,53 @@ Route::get('/user', function (Request $request) {
     ]);
 })->middleware('auth:sanctum');
 
+Route::post('/bank-connections/plaid/webhook', PlaidWebhookController::class);
+
+Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): void {
+    Route::get('/bank-connections', [PlaidConnectionController::class, 'index']);
+    Route::post('/bank-connections/plaid/link-token', [PlaidConnectionController::class, 'linkToken']);
+    Route::post('/bank-connections/plaid', [PlaidConnectionController::class, 'store']);
+    Route::post('/bank-connections/{connection}/sync', [PlaidConnectionController::class, 'sync'])->whereNumber('connection');
+    Route::get('/accounts', [AccountController::class, 'index']);
+    Route::post('/imports', [ImportController::class, 'store']);
+    Route::get('/imports/{batch}', [ImportController::class, 'show'])->whereNumber('batch');
+    Route::get('/review-queue', [ReviewQueueController::class, 'index']);
+    Route::post('/review-queue/approve-bulk', [ReviewQueueController::class, 'bulkApprove']);
+    Route::patch('/review-queue/{transaction}/category', [ReviewQueueController::class, 'changeCategory'])->whereNumber('transaction');
+    Route::post('/review-queue/{transaction}/approve', [ReviewQueueController::class, 'approve'])->whereNumber('transaction');
+    Route::post('/review-queue/{transaction}/reject', [ReviewQueueController::class, 'reject'])->whereNumber('transaction');
+    Route::get('/transactions', [TransactionController::class, 'index']);
+    Route::get('/categories', [CategoryController::class, 'index']);
+    Route::post('/categories', [CategoryController::class, 'store']);
+    Route::patch('/categories/{category}', [CategoryController::class, 'update'])->whereNumber('category');
+    Route::get('/dashboard', DashboardController::class);
+    Route::get('/tax-estimate', TaxController::class);
+    Route::post('/rules', [RuleController::class, 'store']);
+    Route::get('/tax-payments', [TaxPaymentController::class, 'index']);
+    Route::post('/tax-payments', [TaxPaymentController::class, 'store']);
+    Route::get('/chart-of-accounts', ChartOfAccountsController::class);
+    Route::get('/assistant/messages', [ChatController::class, 'index']);
+    Route::post('/assistant/messages', [ChatController::class, 'store'])->middleware('throttle:20,1');
+    Route::patch('/profile', [ProfileController::class, 'update']);
+    Route::get('/notifications/daily-digest', [DailyDigestController::class, 'show']);
+    Route::patch('/notifications/daily-digest', [DailyDigestController::class, 'update']);
+    Route::get('/security/sms', [SmsSecurityController::class, 'show']);
+    Route::post('/security/sms/start', [SmsSecurityController::class, 'start'])->middleware('throttle:6,1');
+    Route::post('/security/sms/confirm', [SmsSecurityController::class, 'confirm']);
+
+    // Billing
+    Route::get('/billing', BillingController::class);
+    Route::post('/billing/checkout', BillingCheckoutController::class);
+    Route::post('/billing/portal', [BillingController::class, 'portal']);
+    Route::get('/billing/invoices/{invoice}/receipt', [BillingController::class, 'receipt'])->where('invoice', '.*');
+});
+
+// Stripe webhook (no auth session)
+Route::post('/billing/webhook/stripe', StripeWebhookController::class);
+
 Route::prefix('admin')->middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::get('/overview', AdminOverviewController::class);
+    Route::get('/overview-metrics', AdminOverviewMetricsController::class);
     Route::get('/users', [AdminUserController::class, 'index']);
     Route::get('/users/{user}', [AdminUserController::class, 'show']);
     Route::post('/users/{user}/suspend', [AdminUserController::class, 'suspend']);
