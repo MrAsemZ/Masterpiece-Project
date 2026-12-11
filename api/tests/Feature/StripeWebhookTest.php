@@ -2,481 +2,226 @@
 
 namespace Tests\Feature;
 
-use App\Models\StripeCustomer;
-use App\Models\StripeInvoice;
-use App\Models\StripeSubscription;
-use App\Models\StripeWebhookEvent;
+use App\Models\AuditLog;
 use App\Models\User;
-use App\Services\Billing\StripeService;
-use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Http;
-use Stripe\Event;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class StripeWebhookTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakesStripe, RefreshDatabase;
+
+    private User $customer;
+    private const PATH = '/api/billing/webhook/stripe';
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(CategorySeeder::class);
-        Config::set('rasin.stripe.secret_key', 'sk_test_fake');
-        Config::set('rasin.stripe.price_id', 'price_test_monthly');
-        Config::set('rasin.stripe.webhook_secret', 'whsec_test');
-    }
-
-    /**
-     * Create a mock Stripe Event for testing.
-     * Stripe Event objects are immutable, so we create an anonymous class that mimics the structure.
-     */
-    private function makeEvent(string $type, array $data): object
-    {
-        return $this->makeEventWithId('evt_' . uniqid(), $type, $data);
-    }
-
-    /**
-     * Create a mock Stripe Event with a specific ID.
-     */
-    private function makeEventWithId(string $id, string $type, array $data): object
-    {
-        return new class($id, $type, $data) {
-            public string $id;
-            public string $type;
-            public object $data;
-            public int $created;
-
-            public function __construct(string $id, string $type, array $data)
-            {
-                $this->id = $id;
-                $this->type = $type;
-                $this->data = (object) ['object' => (object) $data];
-                $this->created = time();
-            }
-
-            public function toArray(): array
-            {
-                return [
-                    'id' => $this->id,
-                    'type' => $this->type,
-                    'data' => ['object' => (array) $this->data->object],
-                    'created' => $this->created,
-                ];
-            }
-        };
-    }
-
-    public function test_webhook_rejects_missing_signature(): void
-    {
-        $this->post('/api/billing/webhook/stripe', [], ['Content-Type' => 'application/json'])
-            ->assertBadRequest()
-            ->assertJsonPath('message', 'Missing signature');
-    }
-
-    public function test_webhook_rejects_invalid_signature(): void
-    {
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 'invalid',
-        ])->assertBadRequest()
-          ->assertJsonPath('message', 'Invalid signature');
-    }
-
-    public function test_webhook_rejects_live_events(): void
-    {
-        Config::set('rasin.stripe.secret_key', 'sk_live_fake');
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->once()->andThrow(new \RuntimeException('Live Stripe credentials are not allowed in this environment'));
-
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertStatus(503)
-          ->assertJsonPath('message', 'Live Stripe credentials are not allowed in this environment');
-    }
-
-    public function test_webhook_idempotency_duplicate_event(): void
-    {
-        $customer = User::factory()->create();
-
-        StripeCustomer::create([
-            'user_id' => $customer->id,
-            'stripe_customer_id' => 'cus_test123',
-        ]);
-
-        $eventId = 'evt_duplicate';
-        StripeWebhookEvent::create([
-            'stripe_event_id' => $eventId,
-            'type' => 'checkout.session.completed',
-            'processed_at' => now(),
-        ]);
-
-        $event = $this->makeEventWithId($eventId, 'checkout.session.completed', [
-            'id' => 'cs_test123',
-            'customer' => 'cus_test123',
-            'subscription' => 'sub_test123',
-        ]);
-
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->once();
-        $stripeService->shouldReceive('verifyWebhookSignature')->once()->andReturn($event);
-
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertOk()
-          ->assertJson(['received' => true]);
-    }
-
-    public function test_checkout_completed_creates_subscription(): void
-    {
-        $customer = User::factory()->create();
-
-        StripeCustomer::create([
-            'user_id' => $customer->id,
-            'stripe_customer_id' => 'cus_test123',
-        ]);
-
-        $event = $this->makeEvent('checkout.session.completed', [
-            'id' => 'cs_test123',
-            'customer' => 'cus_test123',
-            'subscription' => 'sub_test123',
-        ]);
-
-        Http::fake([
-            'api.stripe.com/v1/subscriptions/sub_test123' => Http::response([
-                'id' => 'sub_test123',
-                'customer' => 'cus_test123',
-                'status' => 'active',
-                'current_period_start' => time(),
-                'current_period_end' => time() + 2592000,
-                'cancel_at_period_end' => false,
-                'canceled_at' => null,
-                'items' => ['data' => [['price' => ['id' => 'price_test_monthly']]]],
-                'metadata' => ['rasin_user_id' => (string) $customer->id],
-            ], 200),
-        ]);
-
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->once();
-        $stripeService->shouldReceive('verifyWebhookSignature')->once()->andReturn($event);
-        $stripeService->shouldReceive('syncSubscriptionFromStripe')->once()->with('sub_test123')->andReturn(
-            StripeSubscription::create([
-                'user_id' => $customer->id,
-                'stripe_subscription_id' => 'sub_test123',
-                'stripe_customer_id' => 'cus_test123',
-                'stripe_price_id' => 'price_test_monthly',
-                'status' => 'active',
-                'current_period_end' => now()->addMonth(),
-            ])
-        );
-
-        $this->withoutExceptionHandling();
-        $response = $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ]);
-        $response->assertOk();
-
-        $this->assertDatabaseHas('stripe_subscriptions', [
-            'stripe_subscription_id' => 'sub_test123',
-            'user_id' => $customer->id,
-            'status' => 'active',
-        ]);
-
-        $this->assertDatabaseHas('stripe_webhook_events', [
-            'stripe_event_id' => $event->id,
+        $this->customer = User::factory()->create();
+        $this->customer->stripeCustomer()->create([
+            'stripe_customer_id' => 'cus_one', 'checkout_session_id' => 'cs_one',
         ]);
     }
 
-    public function test_subscription_updated_syncs_status(): void
+    public function test_invalid_missing_stale_and_live_deliveries_are_rejected(): void
     {
-        $customer = User::factory()->create();
-
-        StripeCustomer::create([
-            'user_id' => $customer->id,
-            'stripe_customer_id' => 'cus_test123',
-        ]);
-
-        $subscription = StripeSubscription::create([
-            'user_id' => $customer->id,
-            'stripe_subscription_id' => 'sub_test123',
-            'stripe_customer_id' => 'cus_test123',
-            'stripe_price_id' => 'price_test_monthly',
-            'status' => 'active',
-            'current_period_end' => now()->addMonth(),
-        ]);
-
-        $event = $this->makeEvent('customer.subscription.updated', ['id' => 'sub_test123']);
-
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->once();
-        $stripeService->shouldReceive('verifyWebhookSignature')->once()->andReturn($event);
-        $stripeService->shouldReceive('syncSubscriptionFromStripe')->once()->with('sub_test123')->andReturnUsing(function () use ($subscription) {
-            $subscription->update(['status' => 'past_due']);
-            return $subscription->fresh();
-        });
-
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertOk();
-
-        $this->assertDatabaseHas('stripe_subscriptions', [
-            'stripe_subscription_id' => 'sub_test123',
-            'status' => 'past_due',
-        ]);
+        $this->postJson(self::PATH)->assertBadRequest();
+        $this->postJson(self::PATH, [], ['Stripe-Signature' => 'invalid'])->assertBadRequest();
+        $this->sendEvent(timestamp: time() - 600)->assertBadRequest();
+        $this->sendEvent(live: true)->assertBadRequest();
+        $this->assertDatabaseCount('stripe_webhook_events', 0);
     }
 
-    public function test_subscription_deleted_marks_canceled(): void
+    public function test_live_or_unconfigured_keys_are_rejected(): void
     {
-        $customer = User::factory()->create();
-
-        StripeCustomer::create([
-            'user_id' => $customer->id,
-            'stripe_customer_id' => 'cus_test123',
-        ]);
-
-        $subscription = StripeSubscription::create([
-            'user_id' => $customer->id,
-            'stripe_subscription_id' => 'sub_test123',
-            'stripe_customer_id' => 'cus_test123',
-            'stripe_price_id' => 'price_test_monthly',
-            'status' => 'active',
-            'current_period_end' => now()->addMonth(),
-        ]);
-
-        $event = $this->makeEvent('customer.subscription.deleted', ['id' => 'sub_test123', 'latest_invoice' => 'in_test123']);
-
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->once();
-        $stripeService->shouldReceive('verifyWebhookSignature')->once()->andReturn($event);
-        $stripeService->shouldReceive('syncSubscriptionFromStripe')->once()->with('sub_test123')->andReturnUsing(function () use ($subscription) {
-            $subscription->update(['status' => 'canceled']);
-            return $subscription->fresh();
-        });
-        $stripeService->shouldReceive('syncInvoiceFromStripe')->once()->with('in_test123')->andReturnNull();
-
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertOk();
-
-        $this->assertDatabaseHas('stripe_subscriptions', [
-            'stripe_subscription_id' => 'sub_test123',
-            'status' => 'canceled',
-        ]);
+        config(['rasin.stripe.secret_key' => 'sk_live_'.bin2hex(random_bytes(8))]);
+        $this->sendEvent()->assertStatus(503);
+        $this->assertDatabaseCount('stripe_webhook_events', 0);
     }
 
-    public function test_invoice_paid_creates_invoice_record(): void
+    public function test_checkout_completed_uses_matching_session_and_current_plan(): void
     {
-        $customer = User::factory()->create();
+        $checkout = ['object' => 'checkout.session', 'mode' => 'subscription', 'subscription' => 'sub_one', 'invoice' => null];
+        $this->sendEvent('checkout.session.completed', ['id' => 'cs_wrong'] + $checkout)->assertOk();
+        $this->assertDatabaseCount('stripe_subscriptions', 0);
 
-        StripeCustomer::create([
-            'user_id' => $customer->id,
-            'stripe_customer_id' => 'cus_test123',
+        $this->subscription();
+        $this->sendEvent('checkout.session.completed', ['id' => 'cs_one'] + $checkout)->assertOk();
+        $this->assertNull($this->customer->refresh()->stripe_id);
+        $this->actingAs($this->customer)->getJson('/api/billing')->assertOk()
+            ->assertJsonPath('subscription.status', 'active')
+            ->assertJsonPath('subscription.payment_method.brand', 'visa')
+            ->assertJsonPath('subscription.payment_method.last_four', '4242')
+            ->assertJsonPath('subscription.next_charge_on', '2027-02-01');
+    }
+
+    public function test_checkout_and_invoice_duplicate_deliveries_share_the_same_records(): void
+    {
+        $this->invoice('paid');
+        $this->subscription();
+        $this->sendEvent('invoice.paid', ['object' => 'invoice', 'id' => 'in_one'])->assertOk();
+
+        $this->invoice('paid');
+        $this->subscription();
+        $this->sendEvent('checkout.session.completed', [
+            'id' => 'cs_one', 'object' => 'checkout.session', 'mode' => 'subscription',
+            'subscription' => 'sub_one', 'invoice' => 'in_one',
+        ], 'evt_checkout')->assertOk();
+        $this->assertDatabaseCount('stripe_subscriptions', 1);
+        $this->assertDatabaseCount('stripe_invoices', 1);
+        $this->assertSame(2, AuditLog::where('action', 'like', 'billing.%')->count());
+    }
+
+    public function test_portal_customer_update_refreshes_masked_payment_method(): void
+    {
+        $this->subscription();
+        $this->sendEvent()->assertOk();
+        $this->subscription([
+            'default_payment_method' => null,
+            'customer' => [
+                'id' => 'cus_one', 'object' => 'customer',
+                'invoice_settings' => ['default_payment_method' => [
+                    'object' => 'payment_method', 'card' => ['brand' => 'mastercard', 'last4' => '1234'],
+                ]],
+            ],
         ]);
+        $this->sendEvent('customer.updated', ['object' => 'customer', 'id' => 'cus_one'], 'evt_card')->assertOk();
+        $this->actingAs($this->customer)->getJson('/api/billing')
+            ->assertJsonPath('subscription.payment_method.brand', 'mastercard')
+            ->assertJsonPath('subscription.payment_method.last_four', '1234');
+    }
 
-        $event = $this->makeEvent('invoice.paid', ['id' => 'in_test123']);
+    public function test_duplicate_delivery_and_same_state_do_not_repeat_writes(): void
+    {
+        $this->subscription();
+        $this->sendEvent()->assertOk();
+        $this->sendEvent()->assertOk();
+        $this->subscription();
+        $this->sendEvent(id: 'evt_same_state')->assertOk();
+        $this->assertDatabaseCount('stripe_subscriptions', 1);
+        $this->assertDatabaseCount('stripe_webhook_events', 2);
+        $this->assertDatabaseHas('stripe_webhook_events', ['stripe_event_id' => 'evt_one', 'payload' => null]);
+        $log = AuditLog::where('action', 'billing.subscription_updated')->sole();
+        $this->assertSame('system', $log->actor);
+        $this->assertSame($this->customer->id, $log->user_id);
+        $this->assertArrayNotHasKey('card_last_four', $log->after_values);
+    }
 
-        Http::fake([
-            'api.stripe.com/v1/invoices/in_test123' => Http::response([
-                'id' => 'in_test123',
-                'customer' => 'cus_test123',
-                'subscription' => 'sub_test123',
-                'amount_paid' => 1999,
-                'currency' => 'usd',
-                'status' => 'paid',
-                'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
-                'invoice_pdf' => 'https://invoice.stripe.com/i/test/pdf',
-                'created' => time(),
-                'status_transitions' => ['paid_at' => time()],
-                'metadata' => ['rasin_user_id' => (string) $customer->id],
-            ], 200),
-        ]);
+    public function test_late_update_cannot_reactivate_cancelled_subscription(): void
+    {
+        $this->subscription(['status' => 'canceled']);
+        $this->sendEvent('customer.subscription.deleted')->assertOk();
+        $this->subscription(['status' => 'canceled']);
+        $this->sendEvent(object: ['status' => 'active'], id: 'evt_late')->assertOk();
+        $this->actingAs($this->customer)->getJson('/api/billing')
+            ->assertJsonPath('subscription.status', 'cancelled')
+            ->assertJsonPath('subscription.next_charge_on', null);
+    }
 
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->once();
-        $stripeService->shouldReceive('verifyWebhookSignature')->once()->andReturn($event);
-        $stripeService->shouldReceive('syncInvoiceFromStripe')->once()->with('in_test123')->andReturn(
-            StripeInvoice::create([
-                'user_id' => $customer->id,
-                'stripe_invoice_id' => 'in_test123',
-                'stripe_customer_id' => 'cus_test123',
-                'stripe_subscription_id' => 'sub_test123',
-                'amount_cents' => 1999,
-                'currency' => 'usd',
-                'status' => 'paid',
-                'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
-            ])
-        );
+    public function test_scheduled_end_does_not_show_a_renewal_date(): void
+    {
+        $this->subscription(['cancel_at_period_end' => true]);
+        $this->sendEvent()->assertOk();
+        $this->actingAs($this->customer)->getJson('/api/billing')
+            ->assertJsonPath('subscription.ends_on', '2027-02-01')
+            ->assertJsonPath('subscription.next_charge_on', null);
+    }
 
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertOk();
+    public function test_invoice_failure_then_payment_refreshes_plan_and_does_not_keep_receipt_urls(): void
+    {
+        $object = ['object' => 'invoice', 'id' => 'in_one'];
+        $this->invoice('open');
+        $this->subscription(['status' => 'past_due']);
+        $this->sendEvent('invoice.payment_failed', $object)->assertOk();
+        $this->assertDatabaseHas('stripe_invoices', ['status' => 'open', 'amount_cents' => 1999]);
+        $this->assertDatabaseHas('stripe_subscriptions', ['status' => 'past_due']);
 
+        $this->invoice('paid');
+        $this->subscription();
+        $this->sendEvent('invoice.paid', $object, 'evt_paid')->assertOk();
+        $this->assertDatabaseCount('stripe_invoices', 1);
         $this->assertDatabaseHas('stripe_invoices', [
-            'stripe_invoice_id' => 'in_test123',
-            'user_id' => $customer->id,
-            'amount_cents' => 1999,
-            'status' => 'paid',
+            'status' => 'paid', 'hosted_invoice_url' => null, 'stripe_subscription_id' => 'sub_one',
+        ]);
+        $this->assertDatabaseHas('stripe_subscriptions', ['status' => 'active']);
+        $this->assertSame(2, AuditLog::where('action', 'billing.invoice_updated')->count());
+        $this->actingAs(User::factory()->create())->getJson('/api/billing')
+            ->assertJsonPath('subscription', null)->assertJsonCount(0, 'invoices.data');
+    }
+
+    public function test_retry_after_stripe_failure_can_process_the_same_delivery(): void
+    {
+        $this->reply('GET /v1/subscriptions/sub_one', [
+            'error' => ['type' => 'api_error', 'message' => 'private diagnostic'],
+        ], 500);
+        $this->sendEvent()->assertStatus(503)->assertDontSee('private diagnostic');
+        $this->assertDatabaseCount('stripe_webhook_events', 0);
+        $this->subscription();
+        $this->sendEvent()->assertOk();
+        $this->assertDatabaseCount('stripe_subscriptions', 1);
+        $this->assertDatabaseCount('stripe_webhook_events', 1);
+    }
+
+    public function test_unrelated_customers_prices_and_metadata_cannot_grant_a_subscription(): void
+    {
+        $this->sendEvent(object: ['customer' => 'cus_unmapped'])->assertOk();
+        $this->sendEvent('charge.succeeded')->assertOk();
+        foreach ([
+            ['customer' => 'cus_wrong'], ['livemode' => true],
+            ['metadata' => ['rasin_user_id' => 'invalid']],
+            ['items' => ['data' => [['price' => ['id' => 'price_other']]]]],
+        ] as $i => $changes) {
+            $this->subscription($changes);
+            $this->sendEvent(id: 'evt_mismatch'.$i)->assertOk();
+        }
+        $this->assertDatabaseCount('stripe_subscriptions', 0);
+    }
+
+    private function sendEvent(
+        string $type = 'customer.subscription.updated',
+        array $object = [],
+        string $id = 'evt_one',
+        bool $live = false,
+        ?int $timestamp = null,
+    ): TestResponse {
+        $payload = json_encode([
+            'object' => 'event', 'id' => $id, 'type' => $type, 'livemode' => $live,
+            'data' => ['object' => $object + ['object' => 'subscription', 'id' => 'sub_one', 'customer' => 'cus_one']],
+        ], JSON_THROW_ON_ERROR);
+        $timestamp ??= time();
+        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, config('rasin.stripe.webhook_secret'));
+
+        return $this->call('POST', self::PATH, [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => "t=$timestamp,v1=$signature",
+        ], $payload);
+    }
+
+    private function subscription(array $changes = []): void
+    {
+        $this->reply('GET /v1/subscriptions/sub_one', $changes + [
+            'id' => 'sub_one', 'object' => 'subscription', 'livemode' => false, 'status' => 'active',
+            'customer' => ['object' => 'customer', 'id' => 'cus_one'],
+            'metadata' => ['rasin_user_id' => (string) $this->customer->id],
+            'items' => ['object' => 'list', 'data' => [[
+                'object' => 'subscription_item', 'price' => ['object' => 'price', 'id' => 'price_test_monthly'],
+                'current_period_start' => strtotime('2027-01-01 UTC'), 'current_period_end' => strtotime('2027-02-01 UTC'),
+            ]]],
+            'default_payment_method' => ['object' => 'payment_method', 'card' => ['brand' => 'visa', 'last4' => '4242']],
+            'cancel_at_period_end' => false, 'canceled_at' => null,
         ]);
     }
 
-    public function test_webhook_handles_out_of_order_events(): void
+    private function invoice(string $status): void
     {
-        $customer = User::factory()->create();
-
-        StripeCustomer::create([
-            'user_id' => $customer->id,
-            'stripe_customer_id' => 'cus_test123',
-        ]);
-
-        // Create initial subscription (active)
-        $subscription = StripeSubscription::create([
-            'user_id' => $customer->id,
-            'stripe_subscription_id' => 'sub_test123',
-            'stripe_customer_id' => 'cus_test123',
-            'stripe_price_id' => 'price_test_monthly',
-            'status' => 'active',
-            'current_period_end' => now()->addMonth(),
-        ]);
-
-        // First event: subscription.updated (past_due) - arrives first but is older
-        $event1 = $this->makeEventWithId('evt_older', 'customer.subscription.updated', ['id' => 'sub_test123']);
-
-        // Second event: checkout.session.completed (active) - arrives second but is newer
-        $event2 = $this->makeEventWithId('evt_newer', 'checkout.session.completed', [
-            'id' => 'cs_test123',
-            'customer' => 'cus_test123',
-            'subscription' => 'sub_test123',
-        ]);
-
-        $callCount = 0;
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->twice();
-        $stripeService->shouldReceive('verifyWebhookSignature')->twice()->andReturn($event1, $event2);
-        $stripeService->shouldReceive('syncSubscriptionFromStripe')->twice()->with('sub_test123')->andReturnUsing(function () use ($subscription, &$callCount) {
-            $callCount++;
-            if ($callCount === 1) {
-                $subscription->update(['status' => 'past_due']);
-            } elseif ($callCount === 2) {
-                $subscription->update(['status' => 'active']);
-            }
-            return $subscription->fresh();
-        });
-
-        // First request
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertOk();
-
-        // Verify first update applied (past_due)
-        $this->assertDatabaseHas('stripe_subscriptions', [
-            'stripe_subscription_id' => 'sub_test123',
-            'status' => 'past_due',
-        ]);
-
-        // Second request
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertOk();
-
-        // Latest state from Stripe (active) should win
-        $this->assertDatabaseHas('stripe_subscriptions', [
-            'stripe_subscription_id' => 'sub_test123',
-            'status' => 'active',
-        ]);
-    }
-
-    public function test_webhook_retry_after_failure_succeeds(): void
-    {
-        $customer = User::factory()->create();
-
-        StripeCustomer::create([
-            'user_id' => $customer->id,
-            'stripe_customer_id' => 'cus_test123',
-        ]);
-
-        $eventId = 'evt_retry_test';
-        $event = $this->makeEventWithId($eventId, 'checkout.session.completed', [
-            'id' => 'cs_test123',
-            'customer' => 'cus_test123',
-            'subscription' => 'sub_test123',
-        ]);
-
-        $callCount = 0;
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->twice();
-        $stripeService->shouldReceive('verifyWebhookSignature')->twice()->andReturn($event, $event);
-        $stripeService->shouldReceive('syncSubscriptionFromStripe')->twice()->with('sub_test123')->andReturnUsing(function () use ($customer, &$callCount) {
-            $callCount++;
-            if ($callCount === 1) {
-                throw new \RuntimeException('Stripe API error');
-            }
-            return StripeSubscription::create([
-                'user_id' => $customer->id,
-                'stripe_subscription_id' => 'sub_test123',
-                'stripe_customer_id' => 'cus_test123',
-                'stripe_price_id' => 'price_test_monthly',
-                'status' => 'active',
-                'current_period_end' => now()->addMonth(),
-            ]);
-        });
-
-        // First attempt - fails
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertStatus(500);
-
-        // Event should NOT be marked processed
-        $this->assertDatabaseMissing('stripe_webhook_events', [
-            'stripe_event_id' => $eventId,
-            'processed_at' => now(),
-        ]);
-
-        // Second attempt - succeeds
-        $this->post('/api/billing/webhook/stripe', [], [
-            'Content-Type' => 'application/json',
-            'Stripe-Signature' => 't=123,v1=sig',
-        ])->assertOk();
-
-        $this->assertDatabaseHas('stripe_subscriptions', [
-            'stripe_subscription_id' => 'sub_test123',
-            'status' => 'active',
-        ]);
-        $this->assertDatabaseHas('stripe_webhook_events', [
-            'stripe_event_id' => $eventId,
-        ]);
-    }
-
-    public function test_cross_customer_invoice_access_prevented(): void
-    {
-        $customer1 = User::factory()->create();
-        $customer2 = User::factory()->create();
-
-        StripeCustomer::create([
-            'user_id' => $customer1->id,
-            'stripe_customer_id' => 'cus_test123',
-        ]);
-
-        StripeInvoice::create([
-            'user_id' => $customer1->id,
-            'stripe_invoice_id' => 'in_test123',
-            'stripe_customer_id' => 'cus_test123',
-            'amount_cents' => 1999,
-            'currency' => 'usd',
-            'status' => 'paid',
+        $this->reply('GET /v1/invoices/in_one', [
+            'id' => 'in_one', 'object' => 'invoice', 'customer' => 'cus_one', 'livemode' => false,
+            'parent' => ['subscription_details' => ['subscription' => 'sub_one']],
+            'amount_due' => 1999, 'amount_paid' => $status === 'paid' ? 1999 : 0,
+            'currency' => 'usd', 'status' => $status, 'created' => strtotime('2027-01-01 UTC'),
             'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
+            'status_transitions' => ['paid_at' => $status === 'paid' ? strtotime('2027-01-01 UTC') : null],
         ]);
-
-        $this->actingAs($customer2)->get('/api/billing/invoices/in_test123/receipt')
-            ->assertNotFound();
     }
 }

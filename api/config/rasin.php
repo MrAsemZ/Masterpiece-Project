@@ -19,6 +19,7 @@ return [
         'webhook_url' => env('PLAID_WEBHOOK_URL'),
     ],
     'stripe' => [
+        'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
         'secret_key' => env('STRIPE_SECRET_KEY'),
         'price_id' => env('STRIPE_PRICE_ID'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),

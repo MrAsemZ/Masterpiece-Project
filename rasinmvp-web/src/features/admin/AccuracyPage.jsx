@@ -10,13 +10,13 @@ function AccuracyChart({ title, values }) {
       {values.some(row => row.count > 0) ? (
         <div className="chart-bars">
           {values.map(row => (
-            <div className="chart-row" key={row.label}>
+            <div className="chart-row accuracy-row" key={row.label}>
               <span>{row.label}</span>
               <div className="bar-track" aria-hidden="true">
                 <div className="bar-fill" style={{ width: `${Math.max(0, Math.min(100, row.value))}%` }} />
               </div>
               <strong>{row.value}%</strong>
-              <small>{row.count.toLocaleString()} approved</small>
+              <small>{row.count.toLocaleString()} {row.count === 1 ? "approval" : "approvals"}</small>
             </div>
           ))}
         </div>

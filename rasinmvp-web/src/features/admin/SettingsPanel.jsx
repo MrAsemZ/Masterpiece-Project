@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import * as Popover from '@radix-ui/react-popover';
 import { Settings, X } from 'lucide-react';
+import { ContrastControl } from '../theme/Appearance';
 import ThemePicker from '../theme/ThemePicker';
 
 /**
@@ -36,7 +37,7 @@ export function SettingsPanel({ open, onOpenChange, focusSection, compact, onDen
       }
     }}>
       <div className="settings-heading"><div><Popover.Title className="settings-title">Admin settings</Popover.Title><Popover.Description className="settings-description">Personal preferences and quick navigation.</Popover.Description></div><Popover.Close asChild><button type="button" className="icon-button" aria-label="Close settings"><X size={17} /></button></Popover.Close></div>
-      <section className="settings-section"><ThemePicker /></section>
+      <section className="settings-section"><ThemePicker /><ContrastControl /></section>
       <section className="settings-section" aria-labelledby={densityId}><h3 id={densityId} ref={densityHeading} tabIndex={-1}>Table density</h3><p>Choose how much detail fits in each table.</p><div className="density-options" role="group" aria-label="Table density">
         <button type="button" aria-pressed={!compact} onClick={() => onDensityChange(false)}>Comfortable</button><button type="button" aria-pressed={compact} onClick={() => onDensityChange(true)}>Compact</button>
       </div></section>

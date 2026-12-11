@@ -6,23 +6,18 @@ use App\Models\StripeCustomer;
 use App\Models\StripeInvoice;
 use App\Models\StripeSubscription;
 use App\Models\User;
-use App\Services\Billing\StripeService;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
 
 class BillingControllerTest extends TestCase
 {
-    use RefreshDatabase;
+    use FakesStripe, RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->seed(CategorySeeder::class);
-        Config::set('rasin.stripe.secret_key', 'sk_test_fake');
-        Config::set('rasin.stripe.price_id', 'price_test_monthly');
-        Config::set('rasin.stripe.webhook_secret', 'whsec_test');
     }
 
     public function test_billing_requires_authentication(): void
@@ -50,6 +45,7 @@ class BillingControllerTest extends TestCase
 
         // POST should be forbidden
         $this->postJson('/api/billing/portal')->assertForbidden();
+        $this->getJson('/api/billing/invoices/in_test123/receipt')->assertForbidden();
     }
 
     public function test_billing_returns_empty_when_no_subscription(): void
@@ -98,7 +94,6 @@ class BillingControllerTest extends TestCase
             'amount_cents' => 1999,
             'currency' => 'usd',
             'status' => 'paid',
-            'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
             'issued_at' => now()->subMonth(),
             'paid_at' => now()->subMonth(),
         ]);
@@ -159,8 +154,7 @@ class BillingControllerTest extends TestCase
                 'amount_cents' => 1999,
                 'currency' => 'usd',
                 'status' => 'paid',
-                'hosted_invoice_url' => "https://invoice.stripe.com/i/test{$i}",
-                'issued_at' => now()->subMonths($i),
+                    'issued_at' => now()->subMonths($i),
             ]);
         }
 
@@ -225,13 +219,15 @@ class BillingControllerTest extends TestCase
             'stripe_customer_id' => 'cus_test123',
         ]);
 
-        $stripeService = $this->mock(StripeService::class);
-        $stripeService->shouldReceive('rejectLiveMode')->once();
-        $stripeService->shouldReceive('createPortalSession')->once()->andReturn('https://billing.stripe.com/session/test');
+        $this->reply('POST /v1/billing_portal/sessions', [
+            'object' => 'billing_portal.session', 'url' => 'https://billing.stripe.com/session/test',
+        ]);
 
         $this->actingAs($customer)->postJson('/api/billing/portal')
             ->assertCreated()
             ->assertJsonPath('url', 'https://billing.stripe.com/session/test');
+        $this->assertSame('cus_test123', $this->calls[0]['params']['customer']);
+        $this->assertSame('http://localhost:5173/app/profile#billing', $this->calls[0]['params']['return_url']);
     }
 
     public function test_receipt_requires_authentication(): void
@@ -255,6 +251,7 @@ class BillingControllerTest extends TestCase
 
     public function test_receipt_redirects_to_stripe(): void
     {
+        $this->receiptReply('https://invoice.stripe.com/i/test');
         $customer = User::factory()->create();
 
         StripeCustomer::create([
@@ -269,7 +266,6 @@ class BillingControllerTest extends TestCase
             'amount_cents' => 1999,
             'currency' => 'usd',
             'status' => 'paid',
-            'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
         ]);
 
         $this->actingAs($customer)->get('/api/billing/invoices/in_test123/receipt')
@@ -278,6 +274,7 @@ class BillingControllerTest extends TestCase
 
     public function test_receipt_503_when_no_hosted_url(): void
     {
+        $this->receiptReply(null);
         $customer = User::factory()->create();
 
         StripeCustomer::create([
@@ -292,7 +289,6 @@ class BillingControllerTest extends TestCase
             'amount_cents' => 1999,
             'currency' => 'usd',
             'status' => 'paid',
-            'hosted_invoice_url' => null,
         ]);
 
         $this->actingAs($customer)->get('/api/billing/invoices/in_test123/receipt')
@@ -316,10 +312,34 @@ class BillingControllerTest extends TestCase
             'amount_cents' => 1999,
             'currency' => 'usd',
             'status' => 'paid',
-            'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
         ]);
 
         $this->actingAs($customer2)->get('/api/billing/invoices/in_test123/receipt')
             ->assertNotFound();
+    }
+
+    public function test_invalid_pagination_is_rejected(): void
+    {
+        $this->actingAs(User::factory()->create())->getJson('/api/billing?per_page=0&page=-1')
+            ->assertUnprocessable()->assertJsonValidationErrors(['per_page', 'page']);
+    }
+
+    public function test_foreign_receipt_redirect_is_rejected(): void
+    {
+        $user = User::factory()->create();
+        $user->stripeInvoices()->create([
+            'stripe_invoice_id' => 'in_test123', 'stripe_customer_id' => 'cus_test123',
+            'amount_cents' => 1999, 'status' => 'paid',
+        ]);
+        $this->receiptReply('https://invoice.stripe.com.example.org/receipt');
+        $this->actingAs($user)->getJson('/api/billing/invoices/in_test123/receipt')->assertStatus(503);
+    }
+
+    private function receiptReply(?string $url): void
+    {
+        $this->reply('GET /v1/invoices/in_test123', [
+            'object' => 'invoice', 'id' => 'in_test123', 'livemode' => false,
+            'status' => 'paid', 'customer' => 'cus_test123', 'hosted_invoice_url' => $url,
+        ]);
     }
 }

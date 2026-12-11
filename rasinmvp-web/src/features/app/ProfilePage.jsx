@@ -1,17 +1,16 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/useAuth';
 import { appRequest } from './client';
-import { endpointUsesMock } from './mockConfig';
+import { BillingSection } from './BillingSection';
 import { ActionButton, CustomerState, SampleNotice } from './shared';
-import { money, useAppData } from './data';
+import { useAppData } from './data';
 import { useCustomer } from './useCustomer';
 import { NotificationSettings } from './NotificationSettings';
 import './support-pages.css';
 
 export default function ProfilePage() {
   const { auth, refresh } = useAuth();
-  const { readOnly, reason } = useCustomer();
-  const billing = useAppData('billing');
+  const { readOnly } = useCustomer();
   const tax = useAppData('tax');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -40,43 +39,6 @@ export default function ProfilePage() {
       setBusy('');
     }
   }
-
-  async function openBilling() {
-    if (readOnly || busy) return;
-    setBusy('billingPortal');
-    setError('');
-    try {
-      const result = await appRequest('billingPortal');
-      const url = new URL(result.url);
-      if (url.protocol !== 'https:') throw new Error('The billing portal is not available. Please try again later.');
-      window.location.assign(url.href);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not open billing. Please try again.');
-    } finally {
-      setBusy('');
-    }
-  }
-
-  async function startCheckout() {
-    if (readOnly || busy) return;
-    setBusy('checkout');
-    setError('');
-    try {
-      const result = await appRequest('billingCheckout');
-      const url = new URL(result.url);
-      if (url.protocol !== 'https:') throw new Error('Checkout is not available. Please try again later.');
-      window.location.assign(url.href);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not start checkout. Please try again.');
-    } finally {
-      setBusy('');
-    }
-  }
-
-  const subscription = billing.data?.subscription;
-  const urlParams = new URLSearchParams(window.location.search);
-  const billingSuccess = urlParams.get('billing') === 'success';
-  const billingCanceled = urlParams.get('billing') === 'canceled';
 
   return (
     <div className="support-page">
@@ -131,90 +93,7 @@ export default function ProfilePage() {
           <ActionButton type="submit" disabled={!!busy}>{busy === 'passwordUpdate' ? 'Updating…' : 'Update password'}</ActionButton>
         </form>
       </div>
-      <section id="billing" className="card support-form">
-        <h2>Billing</h2>
-        <SampleNotice endpoint="billing" />
-        <CustomerState loading={billing.loading} error={billing.error} retry={billing.reload} />
-        {billing.data && (
-          <>
-            {subscription ? (
-              <>
-                <div className="support-actions">
-                  <div>
-                    <h3>{subscription.name}</h3>
-                    <p className="muted">Status: {subscription.status}</p>
-                    {billingSuccess && !subscription.current_period_end && (
-                      <p className="form-notice" role="status">Subscription confirmed. Your plan is now active.</p>
-                    )}
-                    {billingCanceled && (
-                      <p className="form-error" role="alert">Checkout was canceled. No subscription was created.</p>
-                    )}
-                  </div>
-                  <strong className="support-plan-price">{money(subscription.amount_cents)}<small> / {subscription.interval}</small></strong>
-                </div>
-                <dl className="support-facts">
-                  <div><dt>Next charge</dt><dd>{subscription.next_charge_on ?? 'No charge scheduled'}</dd></div>
-                  <div><dt>Payment method</dt><dd>{subscription.payment_method ? `${subscription.payment_method.brand} ending ${subscription.payment_method.last_four}` : 'No payment method'}</dd></div>
-                </dl>
-                <ActionButton
-                  type="button"
-                  onClick={openBilling}
-                  disabled={!!busy || endpointUsesMock('billingPortal')}
-                  title={endpointUsesMock('billingPortal') ? 'Billing portal is unavailable in sample mode.' : undefined}
-                >
-                  {busy === 'billingPortal' ? 'Opening…' : 'Manage billing'}
-                </ActionButton>
-                {endpointUsesMock('billingPortal') && <p className="muted">The billing portal is unavailable in sample mode.</p>}
-              </>
-            ) : (
-              <>
-                <div className="support-empty">
-                  <h3>No subscription yet</h3>
-                  <p>Subscribe to Rasin for $19.99/month to unlock all features.</p>
-                  {billingCanceled && <p className="form-error" role="alert">Checkout was canceled. You can try again when ready.</p>}
-                </div>
-                <ActionButton
-                  type="button"
-                  onClick={startCheckout}
-                  disabled={!!busy || endpointUsesMock('billingCheckout')}
-                  title={endpointUsesMock('billingCheckout') ? 'Checkout is unavailable in sample mode.' : undefined}
-                >
-                  {busy === 'checkout' ? 'Redirecting…' : 'Subscribe'}
-                </ActionButton>
-                {endpointUsesMock('billingCheckout') && <p className="muted">Checkout is unavailable in sample mode.</p>}
-              </>
-            )}
-            <h3>Invoices</h3>
-            {billing.data.invoices.data.length === 0 ? (
-              <p className="muted">No invoices yet.</p>
-            ) : (
-              <div className="support-invoice-list">
-                {billing.data.invoices.data.map(invoice => (
-                  <div className="support-invoice" key={invoice.id}>
-                    <span>{invoice.issued_on}</span>
-                    <strong>{money(invoice.amount_cents)}</strong>
-                    <span>Status: {invoice.status}</span>
-                    {readOnly || endpointUsesMock('billingReceipt') || !invoice.downloadable ? (
-                      <button
-                        type="button"
-                        disabled
-                        title={readOnly ? reason : 'Receipt unavailable in sample mode or for this invoice.'}
-                      >
-                        Download receipt
-                      </button>
-                    ) : (
-                      <a href={`http://localhost:8000/api/billing/invoices/${encodeURIComponent(invoice.id)}/receipt`}>
-                        Download receipt
-                      </a>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {endpointUsesMock('billingReceipt') && <p className="muted">Sample receipts cannot be downloaded.</p>}
-          </>
-        )}
-      </section>
+      <BillingSection />
     </div>
   );
 }

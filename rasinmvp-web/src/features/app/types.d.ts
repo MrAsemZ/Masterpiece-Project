@@ -210,11 +210,12 @@ export interface AssistantReplyResponse {
 export interface BillingResponse {
   subscription: {
     name: string;
-    status: 'trial' | 'active' | 'past_due' | 'cancelled';
+    status: 'trial' | 'active' | 'past_due' | 'cancelled' | 'incomplete' | 'paused' | 'unpaid';
     amount_cents: Cents;
     currency: 'USD';
     interval: 'month';
     next_charge_on: DateOnly | null;
+    ends_on: DateOnly | null;
     payment_method: { brand: string; last_four: string } | null;
   } | null;
   invoices: Page<{
@@ -224,6 +225,10 @@ export interface BillingResponse {
     status: 'open' | 'paid' | 'void' | 'uncollectible';
     downloadable: boolean;
   }>;
+}
+
+export interface BillingCheckoutResponse {
+  url: string;
 }
 
 export interface BillingPortalResponse {

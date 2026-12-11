@@ -123,7 +123,7 @@ class User extends Authenticatable
     public function activeStripeSubscription(): HasOne
     {
         return $this->hasOne(StripeSubscription::class)
-            ->whereIn('status', ['active', 'trialing', 'past_due'])
+            ->whereNotIn('status', StripeSubscription::TERMINAL_STATUSES)
             ->latest('current_period_end');
     }
 }

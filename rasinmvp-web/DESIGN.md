@@ -40,3 +40,13 @@ Signature touches:
 2. KPI cards with tabular values and compact trend chips or sparklines on sample cards. Real counts show only real values. Give mocked metrics separate cards with a neutral Sample data label beside each value. Keep sample trends and sparklines off real values.
 3. One small inline SVG ledger illustration for reusable empty states.
 4. A subdued skeleton shimmer aligned to the content it replaces.
+
+## Public site and workspace redesign
+
+The public landing page pairs an evergreen clothbound ledger photograph with a working sample review. Public headings use the installed Georgia or generic serif face. Navigation, forms, controls and tables keep the system sans stack. The same serif headings, evergreen navigation and ruled financial statements identify the customer and admin workspaces.
+
+Use the API’s signed monthly figures around a shared zero baseline. Keep exact values accessible in a table. Account distribution uses counts by type. Selecting a type filters the account directory. Empty, unavailable and demo responses must remain distinguishable from business results.
+
+Appearance stores theme, table density and higher contrast on this device. At phone and tablet widths, customer navigation opens from the workspace header. Authenticated forms, chart labels and confirmation controls must remain usable at every density.
+
+Contact opens a draft in the visitor’s email app when the frontend build has a public `VITE_CONTACT_EMAIL`. With that setting empty, visitors can copy their message. Privacy and Terms use excerpts from the existing drafts pending publication approval.

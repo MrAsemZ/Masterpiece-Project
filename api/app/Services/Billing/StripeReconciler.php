@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Services\Billing;
+
+use App\Models\StripeCustomer;
+use App\Models\StripeInvoice;
+use App\Models\StripeSubscription;
+use App\Models\StripeWebhookEvent;
+use App\Services\AuditLogger;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Stripe\Event;
+use Stripe\Exception\ApiErrorException;
+
+class StripeReconciler
+{
+    public function __construct(private StripeService $stripe, private AuditLogger $audit) {}
+
+    public function handle(Event $event): void
+    {
+        $object = $event->data->object ?? null;
+        $customerId = $event->type === 'customer.updated' ? ($object->id ?? null) : ($object->customer ?? null);
+        if (! is_string($customerId) || ! is_string($object->id ?? null)) {
+            return;
+        }
+
+        // Lock before fetching current state so deliveries cannot overwrite newer results.
+        // A retry can start over if any part of this delivery fails.
+        try {
+            DB::transaction(function () use ($customerId, $event, $object) {
+                $customer = StripeCustomer::where('stripe_customer_id', $customerId)->lockForUpdate()->first();
+                if (! $customer || StripeWebhookEvent::isProcessed($event->id)) {
+                    return;
+                }
+
+                switch ($event->type) {
+                    case 'customer.updated':
+                        $subscription = $customer->user->activeStripeSubscription;
+                        if ($subscription) {
+                            $this->subscription($customer, $subscription->stripe_subscription_id);
+                        }
+                        break;
+                    case 'checkout.session.completed':
+                        if ($object->id !== $customer->checkout_session_id || $object->mode !== 'subscription') {
+                            return;
+                        }
+                        if ($object->invoice) {
+                            $this->invoice($customer, $object->invoice);
+                        } elseif ($object->subscription) {
+                            $this->subscription($customer, $object->subscription);
+                        }
+                        break;
+                    case 'customer.subscription.created':
+                    case 'customer.subscription.updated':
+                    case 'customer.subscription.deleted':
+                    case 'customer.subscription.paused':
+                    case 'customer.subscription.resumed':
+                        $this->subscription($customer, $object->id);
+                        break;
+                    case 'invoice.created':
+                    case 'invoice.finalized':
+                    case 'invoice.paid':
+                    case 'invoice.payment_succeeded':
+                    case 'invoice.payment_failed':
+                    case 'invoice.marked_uncollectible':
+                    case 'invoice.voided':
+                        $this->invoice($customer, $object->id);
+                        break;
+                    default:
+                        return;
+                }
+
+                StripeWebhookEvent::updateOrCreate(
+                    ['stripe_event_id' => $event->id],
+                    ['type' => $event->type, 'processed_at' => now()],
+                );
+            });
+        } catch (ApiErrorException) {
+            throw new BillingFailure('Stripe synchronization failed. Retry delivery.');
+        }
+    }
+
+    private function subscription(StripeCustomer $customer, string $id): bool
+    {
+        $remote = $this->stripe->client()->subscriptions->retrieve($id, [
+            'expand' => ['default_payment_method', 'customer.invoice_settings.default_payment_method'],
+        ]);
+        $owner = $remote->customer->id ?? $remote->customer;
+        $item = $remote->items->data[0] ?? null;
+        if ($remote->livemode !== false || $remote->id !== $id || $owner !== $customer->stripe_customer_id
+            || ($remote->metadata->rasin_user_id ?? null) !== (string) $customer->user_id
+            || ($item->price->id ?? null) !== $this->stripe->priceId()) {
+            return false;
+        }
+
+        $payment = $remote->default_payment_method ?? $remote->customer->invoice_settings->default_payment_method ?? null;
+        $local = StripeSubscription::firstOrNew([
+            'stripe_subscription_id' => $id,
+            'user_id' => $customer->user_id,
+            'stripe_customer_id' => $customer->stripe_customer_id,
+        ]);
+        $local->fill([
+            'stripe_price_id' => $item->price->id,
+            'status' => $remote->status,
+            'current_period_start' => $this->date($item->current_period_start ?? $remote->current_period_start ?? null),
+            'current_period_end' => $this->date($item->current_period_end ?? $remote->current_period_end ?? null),
+            'canceled_at' => $this->date($remote->canceled_at),
+            'cancel_at_period_end' => (bool) $remote->cancel_at_period_end,
+            'card_brand' => $payment->card->brand ?? null,
+            'card_last_four' => $payment->card->last4 ?? null,
+        ]);
+        $this->save($local, 'billing.subscription_updated', ['status', 'cancel_at_period_end', 'current_period_end']);
+
+        return true;
+    }
+
+    private function invoice(StripeCustomer $customer, string $id): void
+    {
+        $remote = $this->stripe->client()->invoices->retrieve($id);
+        $subscriptionId = $remote->parent->subscription_details->subscription ?? $remote->subscription ?? null;
+        if ($remote->livemode !== false || $remote->id !== $id || $remote->customer !== $customer->stripe_customer_id
+            || $remote->currency !== 'usd' || ! is_string($subscriptionId)
+            || ! $this->subscription($customer, $subscriptionId)) {
+            return;
+        }
+
+        $local = StripeInvoice::firstOrNew([
+            'stripe_invoice_id' => $id,
+            'user_id' => $customer->user_id,
+            'stripe_customer_id' => $customer->stripe_customer_id,
+        ]);
+        $local->fill([
+            'stripe_subscription_id' => $subscriptionId,
+            'amount_cents' => $remote->status === 'paid' ? $remote->amount_paid : $remote->amount_due,
+            'currency' => $remote->currency,
+            'status' => $remote->status,
+            'issued_at' => $this->date($remote->status_transitions->finalized_at ?? $remote->created),
+            'paid_at' => $this->date($remote->status_transitions->paid_at ?? null),
+        ]);
+        $this->save($local, 'billing.invoice_updated', ['status', 'amount_cents', 'paid_at']);
+    }
+
+    private function save(StripeSubscription|StripeInvoice $record, string $action, array $fields): void
+    {
+        if ($record->exists && ! $record->isDirty()) {
+            return;
+        }
+
+        $before = $record->getOriginal();
+        $record->save();
+        $this->audit->log($action, $record, array_intersect_key($before, array_flip($fields)),
+            $record->only($fields), $record->user_id, 'system');
+    }
+
+    private function date(?int $timestamp): ?Carbon
+    {
+        return $timestamp === null ? null : Carbon::createFromTimestampUTC($timestamp);
+    }
+}

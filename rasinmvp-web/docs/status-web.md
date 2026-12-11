@@ -1,4 +1,39 @@
-# Customer app status — 2026-11-30
+# Rasin frontend status
+
+## React redesign, December 11, 2026
+
+The public site opens at `/`. Signed-in users can open their workspace from the header. Sign-in and registration use `/workspace` to continue to the customer or admin dashboard. Public product and pricing links lead to sections of the homepage. About, Contact, Legal, Terms and Privacy each have a direct URL.
+
+**Verification.** The Vite production build ended with `✓ built in 886ms`. Oxlint exited 0 without diagnostics. Browser checks used the production bundle, headless Edge and intercepted API requests at 390, 768 and 1440px. The checks covered the sample review, sign-in redirect, chart baseline and exact figures, directory filters and search, assistant replies and prompts, persisted appearance preferences, read-only impersonation, admin suspension and Undo, and the audit dialog's size and focus return. The test harnesses closed their browsers. All data in the captures is fixture data.
+
+**Publication dependencies.** Contact copies a message when the public support address is missing. Supply the public address through `VITE_CONTACT_EMAIL` at build time to open a pre-addressed email draft. Terms and Privacy display selected excerpts from existing drafts. Final legal copy and the real AI provider remain pending. Live integration with a running Laravel service was outside this frontend pass.
+
+| File | Change |
+| --- | --- |
+| `index.html` | Set the public site title and description. |
+| `src/App.jsx` | Add public routes, per-route titles and the authenticated workspace redirect. |
+| `src/main.jsx` | Load the shared redesign stylesheet. |
+| `src/ledger.css` | Style navigation, dashboards, charts, account groups, responsive layouts and appearance controls. |
+| `src/assets/rasin-ledger.jpg` | Add the original ledger photograph illustration used on the homepage. |
+| `src/features/public/PublicSite.jsx` | Implement the landing page, sample transaction review, product walkthrough, pricing and shared public navigation. |
+| `src/features/public/PublicPages.jsx` | Implement About, Contact, legal navigation and draft Terms and Privacy pages. |
+| `src/features/public/public.css` | Style the public pages at phone, tablet and desktop widths. |
+| `src/features/theme/Appearance.jsx` | Add shared theme, density and contrast controls. |
+| `src/features/theme/ThemeProvider.jsx` | Store and apply the preferences across the app. |
+| `src/features/app/CustomerLayout.jsx` | Add workspace navigation, mobile menu and business identity. |
+| `src/features/app/CustomerAuthPage.jsx` | Update the authentication layout, branding, preferences and return route. |
+| `src/features/app/DashboardPage.jsx` | Keep new-user onboarding and render the active books overview. |
+| `src/features/app/BooksOverview.jsx` | Show approved figures, a signed monthly chart and exact values, review preview and recent transactions. |
+| `src/features/app/AccountsPage.jsx` | Add the type distribution, filters, account search and collapsible groups. |
+| `src/features/app/AssistantPage.jsx` | Present chronological conversation history, demo identification, starter questions and the mobile composer. |
+| `src/features/admin/AdminLayout.jsx` | Update the admin header and share density preferences. |
+| `src/features/admin/SettingsPanel.jsx` | Add higher contrast alongside theme, density and keyboard settings. |
+| `src/features/admin/OverviewPage.jsx` | Separate activity, business metrics and operations, and handle missing trend data. |
+| `src/features/admin/AccuracyPage.jsx` | Give the chart rows a shared visual style and label the number of approvals. |
+| `DESIGN.md` | Document the approved public and workspace design. |
+| `docs/status-web.md` | Record verification, changed files and publication dependencies. |
+
+## Earlier customer app work
 
 ## Bank connections — 2026-12-03
 

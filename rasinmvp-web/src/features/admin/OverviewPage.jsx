@@ -72,7 +72,8 @@ export function OverviewPage() {
   const sample = endpointUsesMock('overviewSupplement');
 
   return <>
-    <PageTitle title="Overview" description="Account and activity totals" />
+    <PageTitle title="Overview" description="Customers, subscriptions, and review activity" />
+    <h2 className="admin-statement-title">Account activity</h2>
     <section className="overview-metric-grid" aria-label="Account and activity totals">
       <Metric label="Users" value={data.users.toLocaleString()} />
       <Metric label="Paying users" value={data.paying_users.toLocaleString()} />
@@ -89,11 +90,12 @@ export function OverviewPage() {
       {extra.isLoading ? <StatePanel kind="loading" title="Loading additional metrics…" />
         : extra.isError ? <ErrorPanel error={extra.error} retry={() => void extra.refetch()} />
         : metrics ? <div className="overview-metric-grid overview-supplement-grid">
-          <Metric label="Monthly recurring revenue" value={currencyFormat.format(metrics.mrr_cents / 100)} trend={metrics.trends.mrr} sample={sample} />
-          <Metric label="Signups this week" value={metrics.signups_this_week.toLocaleString()} trend={metrics.trends.signups} sample={sample} />
+          <Metric label="Monthly recurring revenue" value={currencyFormat.format(metrics.mrr_cents / 100)} trend={metrics.trends?.mrr} sample={sample} />
+          <Metric label="Signups this week" value={metrics.signups_this_week.toLocaleString()} trend={metrics.trends?.signups} sample={sample} />
           <Metric label="Approved without edits" value={`${metrics.ai_accuracy_percentage}%`} detail={`${metrics.accuracy_approved.toLocaleString()} of ${metrics.accuracy_total.toLocaleString()} approvals`} sample={sample} />
         </div> : <StatePanel title="Waiting for the overview metrics API" />}
     </section>
+    <h2 className="admin-statement-title">Operations</h2>
     <div className="overview-ledger-lists section-block">
       <Card>
         <div className="card-heading overview-section-heading"><h2>Latest signups</h2><Link to="/admin/users">View users</Link></div>
@@ -110,7 +112,7 @@ export function OverviewPage() {
           </li>)}
         </ul> : <StatePanel title="No signups yet" detail="New accounts will appear here." />}
       </Card>
-      <Card>
+      <Card className={data.recent_import_errors.length ? "attention-list" : ""}>
         <div className="card-heading overview-section-heading"><h2>Recent import errors</h2><span className="muted">{data.recent_import_errors.length} logged</span></div>
         {data.recent_import_errors.length ? <ul className="overview-ledger-rows">
           {data.recent_import_errors.map(item => <li className="overview-ledger-row" key={item.id}>

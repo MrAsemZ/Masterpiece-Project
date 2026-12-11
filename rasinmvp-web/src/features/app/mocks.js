@@ -255,7 +255,7 @@ export const sampleAssistantHistory = {
 export const sampleBilling = {
   subscription: {
     name: 'Rasin plan', status: 'active', amount_cents: 1999, currency: 'USD', interval: 'month',
-    next_charge_on: '2026-11-03', payment_method: { brand: 'Visa', last_four: '4242' },
+    next_charge_on: '2026-11-03', ends_on: null, payment_method: { brand: 'Visa', last_four: '4242' },
   },
   invoices: {
     ...emptyPage, total: 2,

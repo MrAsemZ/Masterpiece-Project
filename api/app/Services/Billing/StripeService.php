@@ -6,294 +6,213 @@ use App\Models\StripeCustomer;
 use App\Models\StripeInvoice;
 use App\Models\StripeSubscription;
 use App\Models\User;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Stripe\Exception\ApiErrorException;
-use Stripe\Stripe;
 use Stripe\StripeClient;
 
 class StripeService
 {
-    private ?StripeClient $stripe = null;
+    public const PLAN_CENTS = 1999;
 
-    public function __construct()
+    public function priceId(): string
     {
-        // Defer Stripe client initialization until needed
-    }
-
-    private function ensureClient(): void
-    {
-        if ($this->stripe !== null) {
-            return;
+        $priceId = (string) config('rasin.stripe.price_id');
+        if (! str_starts_with($priceId, 'price_')) {
+            throw new BillingFailure('The Sandbox price is missing or invalid.');
         }
 
-        $secretKey = Config::get('rasin.stripe.secret_key');
-        if (! $secretKey) {
-            throw new \RuntimeException('Stripe secret key not configured');
-        }
-        $this->stripe = new StripeClient($secretKey);
-        Stripe::setApiKey($secretKey);
-    }
-
-    public function getConfiguredPriceId(): string
-    {
-        $this->ensureClient();
-        $priceId = Config::get('rasin.stripe.price_id');
-        if (! $priceId) {
-            throw new \RuntimeException('Stripe price ID not configured');
-        }
         return $priceId;
     }
 
-    public function createOrGetStripeCustomer(User $user): StripeCustomer
+    public function client(): StripeClient
     {
-        $this->ensureClient();
-        $existing = $user->stripeCustomer;
-        if ($existing) {
-            return $existing;
+        $key = (string) config('rasin.stripe.secret_key');
+        if (! str_starts_with($key, 'sk_test_')) {
+            throw new BillingFailure('Billing requires a Stripe Sandbox key.');
         }
 
-        $stripeCustomer = $this->stripe->customers->create([
-            'email' => $user->email,
-            'name' => $user->name,
-            'metadata' => [
-                'rasin_user_id' => (string) $user->id,
-            ],
-        ]);
-
-        return StripeCustomer::create([
-            'user_id' => $user->id,
-            'stripe_customer_id' => $stripeCustomer->id,
-        ]);
+        return new StripeClient($key);
     }
 
-    public function getStripeCustomerId(User $user): ?string
+    public function signingSecret(): string
     {
-        return $user->stripeCustomer?->stripe_customer_id;
-    }
-
-    public function createCheckoutSession(User $user, string $successUrl, string $cancelUrl): array
-    {
-        $this->ensureClient();
-        $priceId = $this->getConfiguredPriceId();
-        $stripeCustomer = $this->createOrGetStripeCustomer($user);
-
-        // Check for existing active subscription
-        $activeSub = $user->activeStripeSubscription;
-        if ($activeSub && $activeSub->isActive()) {
-            throw new \RuntimeException('Customer already has an active subscription');
+        $secret = (string) config('rasin.stripe.webhook_secret');
+        if (! str_starts_with($secret, 'whsec_')) {
+            throw new BillingFailure('Stripe Sandbox webhook verification is not configured.');
         }
 
-        // Check for pending checkout session (incomplete subscription)
-        $pendingSub = $user->stripeSubscriptions()
-            ->whereIn('status', ['incomplete', 'incomplete_expired'])
-            ->latest()
-            ->first();
+        return $secret;
+    }
 
-        $idempotencyKey = "user:{$user->id}:checkout";
+    public function requireConfiguration(): void
+    {
+        $this->client();
+        $this->priceId();
+        $this->signingSecret();
+    }
+
+    public function validatePrice(): void
+    {
+        $id = $this->priceId();
+        try {
+            $price = $this->client()->prices->retrieve($id);
+        } catch (ApiErrorException) {
+            throw new BillingFailure('Could not verify the Stripe Sandbox price.');
+        }
+
+        if ($price->id !== $id || $price->livemode !== false || ! $price->active
+            || $price->unit_amount !== self::PLAN_CENTS || $price->currency !== 'usd'
+            || $price->recurring?->interval !== 'month' || $price->recurring?->interval_count !== 1
+            || $price->recurring?->usage_type !== 'licensed' || $price->transform_quantity !== null) {
+            throw new BillingFailure('The plan requires an active $19.99 USD monthly Sandbox price.');
+        }
+    }
+
+    public function checkout(User $user): string
+    {
+        $this->requireConfiguration();
 
         try {
-            $session = $this->stripe->checkout->sessions->create([
-                'customer' => $stripeCustomer->stripe_customer_id,
-                'mode' => 'subscription',
-                'line_items' => [[
-                    'price' => $priceId,
-                    'quantity' => 1,
-                ]],
-                'success_url' => $successUrl,
-                'cancel_url' => $cancelUrl,
-                'subscription_data' => [
-                    'metadata' => [
-                        'rasin_user_id' => (string) $user->id,
-                    ],
-                ],
-                'metadata' => [
-                    'rasin_user_id' => (string) $user->id,
-                ],
-            ], [
-                'idempotency_key' => $idempotencyKey,
-            ]);
+            $client = $this->client();
+            $customer = DB::transaction(function () use ($user, $client) {
+                User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+                $this->ensureCanSubscribe($user);
+                $customer = $user->stripeCustomer()->first();
+                if ($customer) {
+                    return $customer;
+                }
 
-            return [
-                'url' => $session->url,
-                'session_id' => $session->id,
-            ];
-        } catch (ApiErrorException $e) {
-            Log::error('Stripe checkout session creation failed', [
-                'user_id' => $user->id,
-                'error' => $e->getMessage(),
-            ]);
-            throw new \RuntimeException('Unable to create checkout session. Please try again.');
+                $this->validatePrice();
+                $key = 'customer:'.$user->id.':'.$user->getRawOriginal('created_at');
+                $remote = $client->customers->create([
+                    'email' => $user->email,
+                    'metadata' => ['rasin_user_id' => (string) $user->id],
+                ], ['idempotency_key' => hash_hmac('sha256', $key, config('app.key'))]);
+
+                return $user->stripeCustomer()->create(['stripe_customer_id' => $remote->id]);
+            });
+
+            // Keep the customer mapping committed across a failed Checkout call.
+            // A second click or newly delivered subscription is checked under the same customer lock.
+            return DB::transaction(function () use ($user, $client, $customer) {
+                $locked = StripeCustomer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+                $this->ensureCanSubscribe($user);
+                if (! $customer->wasRecentlyCreated) {
+                    $this->validatePrice();
+                }
+
+                return $this->openSession($client, $locked);
+            });
+        } catch (ApiErrorException) {
+            throw new BillingFailure('Could not open Checkout. Please try again.');
         }
     }
 
-    public function createPortalSession(User $user, string $returnUrl): string
+    private function ensureCanSubscribe(User $user): void
     {
-        $this->ensureClient();
-        $stripeCustomerId = $this->getStripeCustomerId($user);
-        if (! $stripeCustomerId) {
-            throw new \RuntimeException('Billing profile not found');
-        }
-
-        try {
-            $session = $this->stripe->billingPortal->sessions->create([
-                'customer' => $stripeCustomerId,
-                'return_url' => $returnUrl,
-            ]);
-
-            return $session->url;
-        } catch (ApiErrorException $e) {
-            Log::error('Stripe portal session creation failed', [
-                'user_id' => $user->id,
-                'error' => $e->getMessage(),
-            ]);
-            throw new \RuntimeException('Unable to open billing portal. Please try again.');
+        if ($user->activeStripeSubscription()->exists()) {
+            throw new BillingFailure('A subscription already exists. Check your billing status.', 409);
         }
     }
 
-    public function syncSubscriptionFromStripe(string $stripeSubscriptionId): ?StripeSubscription
+    private function openSession(StripeClient $client, StripeCustomer $customer): string
     {
-        $this->ensureClient();
-        try {
-            $stripeSub = $this->stripe->subscriptions->retrieve($stripeSubscriptionId);
-        } catch (ApiErrorException $e) {
-            Log::error('Failed to retrieve Stripe subscription', [
-                'stripe_subscription_id' => $stripeSubscriptionId,
-                'error' => $e->getMessage(),
-            ]);
-            return null;
-        }
+        $previous = $customer->checkout_session_id;
+        $sessions = $client->checkout->sessions;
+        if ($previous) {
+            $session = $sessions->retrieve($previous);
+            if ($session->customer !== $customer->stripe_customer_id || $session->livemode !== false) {
+                throw new BillingFailure();
+            }
+            if ($session->status === 'open') {
+                if (($session->metadata->rasin_price_id ?? null) !== $this->priceId()) {
+                    throw new BillingFailure('Please wait for the previous Checkout session to expire.', 409);
+                }
 
-        $userId = $stripeSub->metadata['rasin_user_id'] ?? null;
-        if (! $userId) {
-            Log::warning('Stripe subscription missing rasin_user_id metadata', [
-                'stripe_subscription_id' => $stripeSubscriptionId,
-            ]);
-            return null;
-        }
-
-        $user = User::find($userId);
-        if (! $user) {
-            Log::warning('User not found for Stripe subscription', [
-                'user_id' => $userId,
-                'stripe_subscription_id' => $stripeSubscriptionId,
-            ]);
-            return null;
-        }
-
-        $currentPeriodStart = $stripeSub->current_period_start ? \Carbon\CarbonImmutable::createFromTimestamp($stripeSub->current_period_start) : null;
-        $currentPeriodEnd = $stripeSub->current_period_end ? \Carbon\CarbonImmutable::createFromTimestamp($stripeSub->current_period_end) : null;
-        $canceledAt = $stripeSub->canceled_at ? \Carbon\CarbonImmutable::createFromTimestamp($stripeSub->canceled_at) : null;
-
-        $subscription = StripeSubscription::updateOrCreate(
-            ['stripe_subscription_id' => $stripeSubscriptionId],
-            [
-                'user_id' => $user->id,
-                'stripe_customer_id' => $stripeSub->customer,
-                'stripe_price_id' => $stripeSub->items->data[0]->price->id ?? '',
-                'status' => $stripeSub->status,
-                'current_period_start' => $currentPeriodStart,
-                'current_period_end' => $currentPeriodEnd,
-                'canceled_at' => $canceledAt,
-                'cancel_at_period_end' => $stripeSub->cancel_at_period_end ?? false,
-            ]
-        );
-
-        return $subscription;
-    }
-
-    public function syncInvoiceFromStripe(string $stripeInvoiceId): ?StripeInvoice
-    {
-        $this->ensureClient();
-        try {
-            $stripeInvoice = $this->stripe->invoices->retrieve($stripeInvoiceId);
-        } catch (ApiErrorException $e) {
-            Log::error('Failed to retrieve Stripe invoice', [
-                'stripe_invoice_id' => $stripeInvoiceId,
-                'error' => $e->getMessage(),
-            ]);
-            return null;
-        }
-
-        $userId = $stripeInvoice->metadata['rasin_user_id'] ?? null;
-        if (! $userId && $stripeInvoice->subscription) {
-            // Try to get from subscription metadata
-            try {
-                $stripeSub = $this->stripe->subscriptions->retrieve($stripeInvoice->subscription);
-                $userId = $stripeSub->metadata['rasin_user_id'] ?? null;
-            } catch (ApiErrorException) {
-                // Ignore
+                return $this->trustedUrl($session->url, 'checkout.stripe.com');
+            }
+            if ($session->status !== 'expired') {
+                $ended = $session->subscription && StripeSubscription::where('user_id', $customer->user_id)
+                    ->where('stripe_subscription_id', $session->subscription)
+                    ->whereIn('status', StripeSubscription::TERMINAL_STATUSES)->exists();
+                if (! $ended) {
+                    throw new BillingFailure('Checkout is awaiting confirmation. Refresh billing shortly.', 409);
+                }
             }
         }
 
-        if (! $userId) {
-            Log::warning('Stripe invoice missing rasin_user_id metadata', [
-                'stripe_invoice_id' => $stripeInvoiceId,
-            ]);
-            return null;
-        }
+        // The last persisted session identifies its successor across retries.
+        // An interrupted request can safely ask again for that same Checkout.
+        $key = hash('sha256', 'checkout:'.$customer->stripe_customer_id.':'.($previous ?? 'first'));
+        $profile = $this->profileUrl();
+        $session = $sessions->create([
+            'customer' => $customer->stripe_customer_id,
+            'mode' => 'subscription',
+            'line_items' => [['price' => $this->priceId(), 'quantity' => 1]],
+            'success_url' => $profile.'?billing=success#billing',
+            'cancel_url' => $profile.'?billing=canceled#billing',
+            'metadata' => ['rasin_price_id' => $this->priceId()],
+            'subscription_data' => ['metadata' => ['rasin_user_id' => (string) $customer->user_id]],
+        ], ['idempotency_key' => $key]);
 
-        $user = User::find($userId);
-        if (! $user) {
-            Log::warning('User not found for Stripe invoice', [
-                'user_id' => $userId,
-                'stripe_invoice_id' => $stripeInvoiceId,
-            ]);
-            return null;
-        }
+        $url = $this->trustedUrl($session->url, 'checkout.stripe.com');
+        $customer->update(['checkout_session_id' => $session->id]);
 
-        $issuedAt = $stripeInvoice->created ? \Carbon\CarbonImmutable::createFromTimestamp($stripeInvoice->created) : null;
-        $paidAt = $stripeInvoice->status_transitions->paid_at ? \Carbon\CarbonImmutable::createFromTimestamp($stripeInvoice->status_transitions->paid_at) : null;
-
-        $invoice = StripeInvoice::updateOrCreate(
-            ['stripe_invoice_id' => $stripeInvoiceId],
-            [
-                'user_id' => $user->id,
-                'stripe_customer_id' => $stripeInvoice->customer,
-                'stripe_subscription_id' => $stripeInvoice->subscription,
-                'amount_cents' => $stripeInvoice->amount_paid,
-                'currency' => strtolower($stripeInvoice->currency),
-                'status' => $stripeInvoice->status,
-                'hosted_invoice_url' => $stripeInvoice->hosted_invoice_url,
-                'invoice_pdf' => $stripeInvoice->invoice_pdf,
-                'issued_at' => $issuedAt,
-                'paid_at' => $paidAt,
-            ]
-        );
-
-        return $invoice;
+        return $url;
     }
 
-    /**
-     * @return \Stripe\Event
-     */
-    public function verifyWebhookSignature(string $payload, string $signature): object
+    public function portal(User $user): string
     {
-        $webhookSecret = Config::get('rasin.stripe.webhook_secret');
-        if (! $webhookSecret) {
-            throw new \RuntimeException('Stripe webhook secret not configured');
+        $this->requireConfiguration();
+        $id = $user->stripeCustomer?->stripe_customer_id;
+        if (! $id) {
+            throw new BillingFailure('Billing profile not available. Please subscribe first.', 409);
         }
 
         try {
-            return \Stripe\Webhook::constructEvent($payload, $signature, $webhookSecret);
-        } catch (\UnexpectedValueException $e) {
-            throw new \RuntimeException('Invalid payload');
-        } catch (\Stripe\Exception\SignatureVerificationException $e) {
-            throw new \RuntimeException('Invalid signature');
+            $session = $this->client()->billingPortal->sessions->create([
+                'customer' => $id,
+                'return_url' => $this->profileUrl().'#billing',
+            ]);
+
+            return $this->trustedUrl($session->url, 'billing.stripe.com');
+        } catch (ApiErrorException) {
+            throw new BillingFailure('Could not open the billing portal. Please try again.');
         }
     }
 
-    public function isLiveMode(): bool
+    public function receipt(StripeInvoice $invoice): string
     {
-        $secretKey = Config::get('rasin.stripe.secret_key');
-        return str_starts_with($secretKey, 'sk_live_');
+        try {
+            $remote = $this->client()->invoices->retrieve($invoice->stripe_invoice_id);
+        } catch (ApiErrorException) {
+            throw new BillingFailure('Could not retrieve the receipt.');
+        }
+
+        if ($remote->livemode !== false || $remote->id !== $invoice->stripe_invoice_id
+            || $remote->customer !== $invoice->stripe_customer_id || $remote->status !== 'paid') {
+            throw new BillingFailure('Receipt unavailable.');
+        }
+
+        return $this->trustedUrl($remote->hosted_invoice_url, 'invoice.stripe.com');
     }
 
-    public function rejectLiveMode(): void
+    private function trustedUrl(?string $url, string $host): string
     {
-        if ($this->isLiveMode()) {
-            throw new \RuntimeException('Live Stripe credentials are not allowed in this environment');
+        if (! $url || ! str_starts_with($url, 'https://'.$host.'/')) {
+            throw new BillingFailure('The billing link is unavailable.');
         }
+
+        return $url;
+    }
+
+    private function profileUrl(): string
+    {
+        $url = rtrim(config('rasin.stripe.frontend_url'), '/');
+        if ($url !== 'http://localhost:5173') {
+            throw new BillingFailure('Configure the local billing return address.');
+        }
+
+        return $url.'/app/profile';
     }
 }

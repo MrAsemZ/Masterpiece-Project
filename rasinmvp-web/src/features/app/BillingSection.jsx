@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react';
+import { Button } from '../../components/ui';
+import { api } from '../../lib/api';
+import { appRequest } from './client';
+import { money, useAppData } from './data';
+import { endpointUsesMock, MOCK_ENDPOINTS } from './mockConfig';
+import { ActionButton, CustomerState, SampleNotice } from './shared';
+import { useCustomer } from './useCustomer';
+
+const labels = {
+  active: 'Active', trial: 'Trial', cancelled: 'Cancelled', past_due: 'Past due',
+  paused: 'Paused', unpaid: 'Unpaid', incomplete: 'Payment incomplete',
+};
+
+export function BillingSection() {
+  const { readOnly } = useCustomer();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(1);
+  const { data, loading, error: loadError, reload } = useAppData('billing', { page });
+  const plan = data?.subscription;
+  const invoices = data?.invoices;
+  const result = new URLSearchParams(window.location.search).get('billing');
+  const canSubscribe = !plan || plan.status === 'cancelled';
+  const pending = !!data && !readOnly && result === 'success' && (canSubscribe || plan.status === 'incomplete');
+  const action = canSubscribe ? 'billingCheckout' : 'billingPortal';
+
+  useEffect(() => {
+    if (!pending || loadError) return;
+    let checks = 0;
+    const timer = window.setInterval(() => {
+      reload({ cancelRefetch: false });
+      if (++checks >= 6) window.clearInterval(timer);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [pending, reload, loadError]);
+
+  useEffect(() => {
+    if (window.location.hash === '#billing') document.getElementById('billing')?.scrollIntoView();
+  }, [loading]);
+
+  async function openStripe() {
+    if (readOnly || busy || endpointUsesMock(action)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await appRequest(action);
+      const origin = canSubscribe ? 'https://checkout.stripe.com' : 'https://billing.stripe.com';
+      if (!response.url?.startsWith(origin + '/')) throw new Error('The Stripe link is unavailable.');
+      window.location.assign(response.url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not open Stripe. Please try again.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section id="billing" className="card support-form" aria-labelledby="billing-title">
+      <div className="support-actions">
+        <h2 id="billing-title">Billing</h2>
+        <span className="muted">Stripe Sandbox · Test payments only</span>
+      </div>
+      <SampleNotice endpoint="billing" />
+      <CustomerState loading={loading} error={loadError} retry={reload} />
+      {data && !loadError && <>
+        {pending ? (
+          <div className="support-actions">
+            <p role="status">Pending confirmation from Stripe. Check back shortly.</p>
+            <Button type="button" onClick={() => reload()}>Refresh status</Button>
+            <a href="/app/profile#billing">Return to billing</a>
+          </div>
+        ) : (
+          <>
+            {result === 'canceled' && canSubscribe && <p role="status">Checkout was canceled. You can try again when ready.</p>}
+            <div className="support-actions">
+              <div>
+                <h3>{plan?.name ?? 'Rasin plan'}</h3>
+                <p className="muted" role="status">{plan ? labels[plan.status] : 'No subscription yet'}</p>
+              </div>
+              <strong className="support-plan-price">{plan ? money(plan.amount_cents) : '$19.99'}<small> USD / month</small></strong>
+            </div>
+            {!canSubscribe && (
+              <dl className="support-facts">
+                <div><dt>{plan.ends_on ? 'Plan ends' : 'Next charge'}</dt><dd>{plan.ends_on ?? plan.next_charge_on ?? 'No charge scheduled'}</dd></div>
+                <div><dt>Payment method</dt><dd>{plan.payment_method ? plan.payment_method.brand + ' ending ' + plan.payment_method.last_four : 'Unavailable'}</dd></div>
+              </dl>
+            )}
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <ActionButton type="button" variant="primary" onClick={openStripe} disabled={busy || endpointUsesMock(action)}>
+              {busy ? 'Opening Stripe…' : canSubscribe ? 'Subscribe' : 'Manage billing'}
+            </ActionButton>
+            {endpointUsesMock(action) && <p className="muted">Billing actions are unavailable in sample mode.</p>}
+          </>
+        )}
+        <h3>Invoices</h3>
+        {invoices.data.length === 0 && <p className="muted">No invoices yet.</p>}
+        <div className="support-invoice-list">
+          {invoices.data.map(invoice => (
+            <div className="support-invoice" key={invoice.id}>
+              <span>{invoice.issued_on}</span>
+              <strong>{money(invoice.amount_cents)}</strong>
+              <span>{invoice.status}</span>
+              {!readOnly && !endpointUsesMock('billingReceipt') && invoice.downloadable ? (
+                <a href={api.getUri({ url: MOCK_ENDPOINTS.billingReceipt.path.replace(':id', encodeURIComponent(invoice.id)) })}>View receipt</a>
+              ) : <span className="muted">Receipt unavailable</span>}
+            </div>
+          ))}
+        </div>
+        {invoices.last_page > 1 && (
+          <nav className="support-actions" aria-label="Invoice pages">
+            <Button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+            <span>Page {page} of {invoices.last_page}</span>
+            <Button type="button" disabled={page >= invoices.last_page} onClick={() => setPage(page + 1)}>Next</Button>
+          </nav>
+        )}
+      </>}
+    </section>
+  );
+}

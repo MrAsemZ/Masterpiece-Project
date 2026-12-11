@@ -8,13 +8,11 @@ class BillingReceiptRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return ! $this->hasSession() || ! $this->session()->has('admin_impersonator_id');
     }
 
     public function rules(): array
     {
-        return [
-            'invoice' => ['sometimes', 'required', 'string'],
-        ];
+        return [];
     }
 }

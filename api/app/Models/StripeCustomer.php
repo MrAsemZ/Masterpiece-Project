@@ -10,6 +10,7 @@ class StripeCustomer extends Model
     protected $fillable = [
         'user_id',
         'stripe_customer_id',
+        'checkout_session_id',
     ];
 
     protected function casts(): array

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
-import ThemePicker from '../theme/ThemePicker';
+import { BookOpen } from 'lucide-react';
+import Appearance from '../theme/Appearance';
 import { appRequest } from './client';
 import { endpointUsesMock } from './mockConfig';
 import { SampleNotice } from './shared';
@@ -38,13 +39,13 @@ export default function CustomerAuthPage({ mode }) {
         setChallenge(response);
         return;
       }
-      if (mode === 'login' || mode === 'register') { await refresh(); navigate('/', { replace: true }); }
+      if (mode === 'login' || mode === 'register') { await refresh(); navigate('/workspace', { replace: true }); }
       else setMessage(endpointUsesMock(endpoints[mode]) ? mode === 'forgot' ? 'Sample request accepted. No email was sent.' : 'Sample reset complete. No real password was changed.' : mode === 'forgot' ? "If that email has an account, we'll send a reset link." : 'Your password has been reset. You can log in now.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to continue. Please try again.');
     } finally { setBusy(false); }
   }
-  return <main className="customer-auth-page"><div className="customer-auth-brand"><Link className="brand" to="/login"><span className="customer-auth-mark" aria-hidden="true">≡</span>Rasin</Link><p>AI suggests. You approve.</p></div><section className="card customer-auth-card" aria-labelledby="customer-auth-heading"><h1 id="customer-auth-heading">{needsCode ? 'Verify your sign-in' : headings[mode]}</h1><p className="muted">{needsCode ? `Enter the code sent to ${challenge.masked_phone}.` : mode === 'login' ? 'Your books, ready when you are.' : mode === 'register' ? 'Start with your business details.' : 'Use the email address on your account.'}</p><SampleNotice endpoint={endpoints[mode]} />
+  return <main className="customer-auth-page"><div className="customer-auth-brand"><Link className="brand" to="/"><BookOpen size={32} aria-hidden="true"/>Rasin</Link><p>Your books,<br/>ready for review.</p></div><section className="card customer-auth-card" aria-labelledby="customer-auth-heading"><h1 id="customer-auth-heading">{needsCode ? 'Verify your sign-in' : headings[mode]}</h1><p className="muted">{needsCode ? `Enter the code sent to ${challenge.masked_phone}.` : mode === 'login' ? 'Your books, ready when you are.' : mode === 'register' ? 'Start with your business details.' : 'Use the email address on your account.'}</p><SampleNotice endpoint={endpoints[mode]} />
     {needsCode ? <form onSubmit={submit} className="customer-auth-form" key="sms-code">
       <label>Verification code<input ref={codeInput} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -56,10 +57,10 @@ export default function CustomerAuthPage({ mode }) {
       <label>Email<input name="email" type="email" autoComplete="email" defaultValue={params.get('email') ?? ''} required /></label>
       {mode !== 'forgot' && <label>{mode === 'reset' ? 'New password' : 'Password'}<input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required /></label>}
       {(mode === 'register' || mode === 'reset') && <label>Confirm password<input name="password_confirmation" type="password" autoComplete="new-password" required /></label>}
-      {mode === 'register' && <p className="customer-auth-notice">Rasin currently estimates federal tax for single filers. State income tax isn't included yet.</p>}
+      {mode === 'register' && <p className="customer-auth-notice">Federal tax estimates are in development for US single filers.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}{message && <p className="customer-auth-notice" role="status">{message}</p>}
       <button className="customer-ledger-button" disabled={busy}>{busy ? 'Please wait…' : labels[mode]}</button>
     </form>
     <div className="customer-auth-links">{mode === 'login' ? <><Link to="/app/forgot-password">Forgot password?</Link><p>New to Rasin? <Link to="/app/sign-up">Create an account</Link></p></> : <Link to="/login">Back to log in</Link>}{mode === 'reset' && <Link to="/app/forgot-password">Request a new reset link</Link>}</div></>}
-  </section><ThemePicker /></main>;
+  </section><Appearance /></main>;
 }

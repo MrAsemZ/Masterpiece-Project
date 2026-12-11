@@ -2,8 +2,31 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { ThemeContext } from './ThemeContext';
 import { applyTheme, darkThemeQuery, readThemePreference, saveThemePreference, themePreference, themeStorageKey } from './preference';
 
+function readFlag(key, enabledValue) {
+  try { return localStorage.getItem(key) === enabledValue; } catch { return false; }
+}
+
+function useAppearanceFlag(key, attribute, on, off) {
+  const [enabled, setEnabled] = useState(() => readFlag(key, on));
+  useLayoutEffect(() => {
+    document.documentElement.dataset[attribute] = enabled ? on : off;
+  }, [enabled, attribute, on, off]);
+  useEffect(() => {
+    const sync = event => { if (!event.key || event.key === key) setEnabled(readFlag(key, on)); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [key, on]);
+  const change = useCallback(value => {
+    setEnabled(value);
+    try { localStorage.setItem(key, value ? on : off); } catch { /* Session preference still applies. */ }
+  }, [key, on, off]);
+  return [enabled, change];
+}
+
 export default function ThemeProvider({ children }) {
   const [preference, setPreference] = useState(readThemePreference);
+  const [compact, setCompact] = useAppearanceFlag('rasin.table-density', 'tableDensity', 'compact', 'comfortable');
+  const [contrast, setContrast] = useAppearanceFlag('rasin.contrast', 'contrast', 'high', 'standard');
   const setTheme = useCallback(value => {
     const next = themePreference(value);
     saveThemePreference(next);
@@ -27,6 +50,6 @@ export default function ThemeProvider({ children }) {
     return () => window.removeEventListener('storage', sync);
   }, []);
 
-  const value = useMemo(() => ({ preference, setTheme }), [preference, setTheme]);
+  const value = useMemo(() => ({ preference, setTheme, compact, setCompact, contrast, setContrast }), [preference, setTheme, compact, setCompact, contrast, setContrast]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

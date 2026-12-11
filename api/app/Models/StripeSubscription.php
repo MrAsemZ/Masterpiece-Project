@@ -17,6 +17,8 @@ class StripeSubscription extends Model
         'current_period_end',
         'canceled_at',
         'cancel_at_period_end',
+        'card_brand',
+        'card_last_four',
     ];
 
     protected function casts(): array
@@ -35,13 +37,5 @@ class StripeSubscription extends Model
         return $this->belongsTo(User::class);
     }
 
-    public function isActive(): bool
-    {
-        return in_array($this->status, ['active', 'trialing', 'past_due']);
-    }
-
-    public function isCanceled(): bool
-    {
-        return $this->status === 'canceled' || $this->canceled_at !== null;
-    }
+    public const TERMINAL_STATUSES = ['canceled', 'incomplete_expired'];
 }

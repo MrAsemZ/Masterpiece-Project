@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Bot, CreditCard, FileClock, LayoutDashboard, LogOut, Menu, Users } from 'lucide-react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
@@ -7,7 +7,8 @@ import { adminApi } from './api';
 import { Button } from '../../components/ui';
 import { useToast } from '../../components/ui/useToast';
 import { SettingsPanel } from './SettingsPanel';
-import { createAdminShortcuts, shortcutRegistry } from './shortcuts';
+import { ThemeContext } from '../theme/ThemeContext';
+import { shortcutRegistry } from './shortcuts';
 import './styles/shell-overview.css';
 
 const nav = [
@@ -46,16 +47,12 @@ export default function AdminLayout() {
   const toast = useToast();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusSection, setFocusSection] = useState(null);
-  const [compact, setCompact] = useState(() => window.localStorage.getItem('rasin.table-density') === 'compact');
+  const { compact, setCompact } = useContext(ThemeContext);
   const mobile = useSyncExternalStore(subscribeToHeaderSize, isMobileHeader);
   const mobileMenu = useRef(null);
   const mobileMenuTrigger = useRef(null);
   const sequence = useRef('');
   const sequenceTimer = useRef(undefined);
-  useEffect(() => {
-    document.documentElement.dataset.tableDensity = compact ? 'compact' : 'comfortable';
-    window.localStorage.setItem('rasin.table-density', compact ? 'compact' : 'comfortable');
-  }, [compact]);
   useEffect(() => {
     const onKeyDown = (event) => {
       const target = event.target;
@@ -150,7 +147,7 @@ export default function AdminLayout() {
       {sidebar}
     </aside>}
     <main className="main-content">
-      {!mobile && <div className="admin-tools">{settings}</div>}
+      {!mobile && <div className="admin-tools"><strong>Administration</strong>{settings}</div>}
       {auth?.impersonating && <div className="impersonation-banner" role="status"><strong>Viewing as {auth.user.name}, read-only.</strong><span>Read-only: nothing you do here can change this user's data.</span><Button variant="secondary" size="sm" onClick={() => void exitImpersonation()}>Exit</Button></div>}
       <Outlet />
     </main>

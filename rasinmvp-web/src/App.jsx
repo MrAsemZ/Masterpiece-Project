@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { RequireAdmin, RequireAuth } from './features/auth/Guards';
 import LoginPage from './features/auth/LoginPage';
 import AdminLayout from './features/admin/AdminLayout';
@@ -26,6 +26,19 @@ const AuditLogPage = lazy(() => import('./features/admin/AuditLogPage').then(mod
 const AccuracyPage = lazy(() => import('./features/admin/AccuracyPage').then(module => ({ default: module.AccuracyPage })));
 const SubscriptionsPage = lazy(() => import('./features/admin/SubscriptionsPage').then(module => ({ default: module.SubscriptionsPage })));
 
+const PublicSite = lazy(() => import('./features/public/PublicSite'));
+
+function SiteTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const segment = pathname.split('/').filter(Boolean).at(-1) || '';
+    const names = { '': 'Bookkeeping for freelancers', app: 'Your books', admin: 'Admin overview', login: 'Sign in', terms: 'Terms of Service', privacy: 'Privacy Policy', 'ai-accuracy': 'AI accuracy' };
+    const label = names[segment] || segment.replaceAll('-', ' ').replace(/^./, c => c.toUpperCase());
+    document.title = label + ' · Rasin';
+  }, [pathname]);
+  return null;
+}
+
 function HomeRedirect() {
   const { auth, loading } = useAuth();
   if (loading) return <StatePanel title="Checking your session…" />;
@@ -33,7 +46,7 @@ function HomeRedirect() {
 }
 
 export default function App() {
-  return <Suspense fallback={<LoadingTable />}><Routes>
+  return <><SiteTitle /><Suspense fallback={<LoadingTable />}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/app/login" element={<Navigate to="/login" replace />} />
     <Route path="/app/sign-up" element={<CustomerAuthPage mode="register" />} />
@@ -65,7 +78,8 @@ export default function App() {
         </Route>
       </Route>
     </Route>
-    <Route path="/" element={<HomeRedirect />} />
+    <Route path="/workspace" element={<HomeRedirect />} />
+    {['/', '/about', '/contact', '/legal', '/terms', '/privacy'].map(path => <Route key={path} path={path} element={<PublicSite />} />)}
     <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes></Suspense>;
+  </Routes></Suspense></>;
 }

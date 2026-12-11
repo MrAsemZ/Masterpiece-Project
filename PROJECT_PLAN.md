@@ -109,12 +109,16 @@ DONE
 \- \[x] API batch: tracked last activity without audit events, rejected closed impersonation targets, handled duplicate suspend and unsuspend requests, defaulted AI categories to 0%, and connected live overview metrics. PHPUnit passed 50 tests on rasinmvp_test and the frontend build passed.
 \- \[x] Recreated the rasinmvp schema with owner approval and ran CategorySeeder then AdminSeeder. Verified users.last_active_at, 18 system categories, one admin, and zero customers.
 \- \[x] Plaid Sandbox backend: Link endpoints, encrypted connection tokens, signed webhook intake, and queued transaction sync into the review queue. PHPUnit passed 63 tests on rasinmvp_test. The additive Plaid migration is installed locally.
-\- \[x] React bank connection UI: dashboard onboarding and navigation lead to Plaid, with CSV fallback, connection status, last sync, and review links. Fixture browser checks passed at 390px, 768px and 1440px. Live Sandbox Link and webhook delivery are pending local provider setup. See docs/plaid-sandbox.md.
-\- \[x] Customer communications and theme: opt-in counts-only daily email in the customer's time zone, SMS sign-in verification for enrolled customers, and persistent System, Light, and Dark preferences. Additive migrations applied locally. PHPUnit passed 71 tests, and fixture browsers passed at 390px and 1440px. SMTP, live SMS, phone recovery, and Plaid/Stripe setup remain pending. See docs/customer-notifications.md.
+\- \[x] React bank connection UI: dashboard onboarding and navigation lead to Plaid, with CSV fallback, connection status, last sync, and review links. Fixture browser checks passed at 390px, 768px and 1440px. A’sem reported successful manual Sandbox sync jobs on December 7. Automatic webhook delivery still needs external verification. See docs/plaid-sandbox.md.
+\- \[x] Customer communications and theme: opt-in counts-only daily email in the customer's time zone, SMS sign-in verification for enrolled customers, and persistent System, Light, and Dark preferences. Additive migrations applied locally. PHPUnit passed 71 tests, and fixture browsers passed at 390px and 1440px. SMTP, live SMS and phone recovery remain pending. See docs/customer-notifications.md.
 
 \- \[x] Created the editable [Rasin Studio Ledger design target](https://www.figma.com/design/6BX3seLXEsN2SOvdlKqhjY?node-id=2-2) for the customer dashboard and review queue. Desktop and phone prototypes cover changing a category, approving a transaction, undoing approval and returning to the journal. Future implementation can use the Figma components and existing customer fixtures.
 
 \- \[x] Implemented the Studio Ledger customer Review Queue in React. The pending list and focused transaction panel support category changes, approval, and a clear-queue state. Browser checks with fixture API responses passed at 390, 768, and 1440px in both themes, including keyboard focus and read-only impersonation. Approval reversal remains outside the API contract.
+
+\- \[x] December 11, 2026. Customer billing uses Stripe Sandbox Checkout, the customer portal, signed webhooks, masked payment details and paid invoice links. The configured Sandbox price was verified directly as active at $19.99 USD monthly. Admin subscription data and users.stripe_id remain separate. The full suite passed 114 tests and 900 assertions on an isolated rasinmvp_test. The production build passed. Lint exited successfully with the existing unused import warning in AdminLayout.jsx. Billing browser checks passed at 390, 768 and 1440px with simulated responses.
+
+\- \[ ] Apply the five Stripe migrations to the development database after approval. Set up the Stripe CLI and webhook signing secret, then verify a complete Sandbox checkout, receipt, portal and cancellation. See [Stripe Sandbox setup](docs/stripe-sandbox.md).
 
 PENDING DECISIONS
 
@@ -133,11 +137,11 @@ PENDING DECISIONS
 
 2\. API endpoint list (written in chat, saved here)
 
-3\. Plaid Sandbox backend first: create and exchange Link tokens, map accounts, consume verified update notifications, and sync posted activity into the existing review queue. Test repeated deliveries, bank corrections, and removed transactions. Resolve CSV overlaps before production.
+3\. Verify automatic Plaid Sandbox delivery through the existing webhook and queued sync. Check repeated deliveries, bank corrections, and removed transactions. Resolve CSV overlaps before production.
 
-4\. Add the React JavaScript bank connection flow, connection status, last successful sync, reconnect guidance, and CSV fallback. Show bank activity, review status, and approval as separate steps.
+4\. Verify the React bank connection flow with a Sandbox institution through review and approval, including reconnect guidance and CSV fallback.
 
-5\. A’sem connects real AI and Stripe. Feed AI new transactions through the existing categorizer, keep review approval, and connect real subscriptions and billing state. Finish the owner-written ledger and tax calculations.
+5\. Finish local Stripe Sandbox verification, then connect the AI provider selected by A’sem through the existing categorizer. Keep customer approval before posting. A’sem owns ledger and tax calculations and the admin subscriptions endpoint.
 
 6\. Upgrade the frontend in small steps:
 

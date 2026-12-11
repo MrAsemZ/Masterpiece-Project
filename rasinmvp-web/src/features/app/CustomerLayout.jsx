@@ -1,27 +1,33 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen } from 'lucide-react';
-import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { BookOpen, House, Landmark, ListChecks, Rows3, NotebookTabs, Calendar, MessagesSquare, Menu, PanelTop, Upload, UserRound, CircleHelp, LogOut } from 'lucide-react';
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { adminApi } from '../admin/api';
 import { ActionButton } from './shared';
 import { useAppData } from './data';
 import { Button } from '../../components/ui';
-import ThemePicker from '../theme/ThemePicker';
+import Appearance from '../theme/Appearance';
+import * as Popover from '@radix-ui/react-popover';
 import './customer-shell.css';
 
-const links = [['', 'Dashboard'], ['bank-connections', 'Bank connections'], ['review', 'Review Queue'], ['transactions', 'Transactions'], ['tax', 'Tax Estimate'], ['assistant', 'AI Assistant']];
+const links = [['', 'Dashboard', House], ['bank-connections', 'Bank connections', Landmark], ['import', 'Import', Upload], ['review', 'Review Queue', ListChecks], ['transactions', 'Transactions', Rows3], ['accounts', 'Chart of Accounts', NotebookTabs], ['tax', 'Tax Estimate', Calendar], ['assistant', 'AI Assistant', MessagesSquare]];
 
 export default function CustomerLayout() {
   const { auth, loading, refresh, signOut } = useAuth();
   const navigate = useNavigate();
   const queue = useAppData('review');
   const queryClient = useQueryClient();
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (!hash) window.scrollTo(0, 0);
+  }, [pathname, hash]);
   useEffect(() => {
     const refreshData = () => { void queryClient.invalidateQueries({ queryKey: ['customer'] }); };
     window.addEventListener('customer-data-changed', refreshData);
     return () => window.removeEventListener('customer-data-changed', refreshData);
   }, [queryClient]);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   if (loading) return <p role="status">Checking your session…</p>;
@@ -37,20 +43,26 @@ export default function CustomerLayout() {
     try { await signOut(); navigate('/login'); }
     catch { setError('Could not log out. Try again.'); }
   }
+  const nav = <nav aria-label="Customer navigation" className="customer-nav">{links.map(([path, label, Icon]) =>
+    <NavLink key={path} to={path ? '/app/' + path : '/app'} end={!path} onClick={() => setMenuOpen(false)}>
+      <Icon size={18} aria-hidden="true"/>{label}{path === 'review' && queue.data && <span className="customer-count">{queue.data.counts.pending}</span>}
+    </NavLink>)}</nav>;
+  const account = <nav className="customer-quiet" aria-label="Account and help">
+    <NavLink to="/app/profile" onClick={()=>setMenuOpen(false)}><UserRound size={16}/>Profile</NavLink>
+    <NavLink to="/app/help" onClick={()=>setMenuOpen(false)}><CircleHelp size={16}/>Help</NavLink>
+    <ActionButton variant="ghost" onClick={logout}><LogOut size={16}/>Log out</ActionButton>
+  </nav>;
+  const brand = <NavLink to="/app" className="brand"><BookOpen size={27}/>Rasin</NavLink>;
+  const business = auth.user.business_name || auth.user.name;
   return <div className="customer-shell">
     <a className="customer-skip" href="#customer-main">Skip to content</a>
-    <aside className="customer-sidebar">
-      <NavLink to="/app" className="brand"><BookOpen size={23} aria-hidden="true" />Rasin</NavLink>
-      <p className="customer-business">{auth.user.business_name || auth.user.name}</p>
-      <nav aria-label="Customer navigation" className="customer-nav">{links.map(([path, label]) => <NavLink key={path} to={`/app${path ? `/${path}` : ''}`} end={!path}>{label}{path === 'review' && queue.data && <span className="customer-count" aria-label={`${queue.data.counts.pending} waiting`}>{queue.data.counts.pending}</span>}</NavLink>)}
-        <span className="customer-advanced">Advanced</span><NavLink to="/app/accounts">Chart of Accounts</NavLink>
-      </nav>
-      <div className="customer-sidebar-footer">
-        <ThemePicker />
-        <nav className="customer-quiet" aria-label="Account and help"><NavLink to="/app/profile">Profile</NavLink><NavLink to="/app/help">Help</NavLink><ActionButton variant="ghost" onClick={() => void logout()}>Log out</ActionButton></nav>
-      </div>
-    </aside>
+    <aside className="customer-sidebar">{brand}{nav}<div className="customer-sidebar-footer">{account}<Appearance/></div></aside>
     <main className="customer-main" id="customer-main">
+      <header className="workspace-bar"><span className="workspace-name"><PanelTop size={16}/>{business}</span>
+        <span className="workspace-avatar">{auth.user.name.slice(0,1)}</span>
+        <div className="workspace-mobile"><Appearance/><Popover.Root open={menuOpen} onOpenChange={setMenuOpen}><Popover.Trigger aria-label="Open customer navigation"><Menu size={23}/></Popover.Trigger>
+          <Popover.Portal><Popover.Content aria-label="Workspace menu" className="customer-menu-panel" align="end" collisionPadding={12} sideOffset={12}>{nav}{account}</Popover.Content></Popover.Portal>
+        </Popover.Root></div></header>
       {auth.impersonating && <div className="impersonation-banner" role="status" id="customer-readonly"><strong>Viewing as {auth.user.name}, read-only.</strong><span>Read-only: nothing you do here can change this user's data.</span><Button disabled={busy} onClick={() => void exit()}>Exit</Button></div>}
       {error && <p role="alert" className="form-error">{error}</p>}<Outlet />
     </main>
