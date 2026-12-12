@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useAuth } from '../auth/useAuth';
 import { appRequest } from './client';
 import { BillingSection } from './BillingSection';
-import { ActionButton, CustomerState, SampleNotice } from './shared';
-import { useAppData } from './data';
+import { Link } from 'react-router-dom';
+import { ActionButton, SampleNotice } from './shared';
 import { useCustomer } from './useCustomer';
 import { NotificationSettings } from './NotificationSettings';
 import './support-pages.css';
@@ -11,7 +11,6 @@ import './support-pages.css';
 export default function ProfilePage() {
   const { auth, refresh } = useAuth();
   const { readOnly } = useCustomer();
-  const tax = useAppData('tax');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -70,17 +69,9 @@ export default function ProfilePage() {
           <ActionButton type="submit" disabled={!!busy}>{busy === 'profileUpdate' ? 'Saving…' : 'Save changes'}</ActionButton>
         </form>
         <section className="card support-form">
-          <h2>Tax profile</h2>
-          <SampleNotice endpoint="tax" />
-          <CustomerState loading={tax.loading} error={tax.error} retry={tax.reload} />
-          {tax.data && (
-            <dl className="support-facts">
-              <div><dt>Tax year</dt><dd>{tax.data.profile.tax_year}</dd></div>
-              <div><dt>Filing status</dt><dd>{tax.data.profile.filing_status === 'single' ? 'Single filer' : tax.data.profile.filing_status}</dd></div>
-              <div><dt>Taxes estimated</dt><dd>{tax.data.profile.jurisdiction}</dd></div>
-            </dl>
-          )}
-          <p className="muted">Rasin currently estimates federal tax for single filers. State income tax isn't included yet.</p>
+          <h2>Federal tax preview</h2>
+          <p className="muted">The optional 2026 preview assumes a single filer with one service business. State taxes are excluded.</p>
+          <Link to="/app/tax-estimate">Review assumptions and preview</Link>
         </section>
         <form id="password" className="card support-form" onSubmit={event => save(event, 'passwordUpdate')}>
           <h2>Change password</h2>

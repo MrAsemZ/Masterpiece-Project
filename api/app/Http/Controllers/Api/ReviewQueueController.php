@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\CustomerPage;
 use App\Http\Resources\Api\ReviewItemResource;
 use App\Http\Resources\Api\TransactionResource;
+use App\Services\Categorization\TransactionSuggestion;
 use App\Services\Review\ConfidenceBand;
 use App\Services\Review\CustomerReview;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +14,7 @@ use Illuminate\Http\Request;
 
 class ReviewQueueController extends Controller
 {
-    public function index(Request $request, CustomerReview $review): JsonResponse
+    public function index(Request $request, CustomerReview $review, TransactionSuggestion $suggestions): JsonResponse
     {
         $filters = $request->validate([
             'confidence_band' => ['sometimes', 'in:low,medium,high'],
@@ -23,7 +24,11 @@ class ReviewQueueController extends Controller
         [$page, $counts, $updatedAt] = $review->page($request->user(), $filters);
 
         return response()->json(CustomerPage::make($page, ReviewItemResource::make(...))
-            + ['counts' => $counts, 'updated_at' => $updatedAt]);
+            + [
+                'counts' => $counts,
+                'updated_at' => $updatedAt,
+                'ai_suggestions_enabled' => $suggestions->modelQueueEnabled(),
+            ]);
     }
 
     public function approve(Request $request, int $transaction, CustomerReview $review): JsonResponse

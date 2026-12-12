@@ -128,6 +128,7 @@ export interface Transaction {
 export interface ReviewItem {
   transaction: Transaction;
   suggestion: {
+    source: 'rule' | 'ai';
     id: number;
     category: Pick<Category, 'id' | 'name'> | null;
     confidence: number;
@@ -137,6 +138,7 @@ export interface ReviewItem {
 }
 
 export interface ReviewQueueResponse extends Page<ReviewItem> {
+  ai_suggestions_enabled: boolean;
   counts: { pending: number; low: number; medium: number; high: number };
   updated_at: Timestamp | null;
 }
@@ -188,6 +190,7 @@ export interface TaxPaymentResponse {
 }
 
 export interface AssistantMessage {
+  provider: 'gemini' | 'demo' | null;
   id: number;
   role: 'user' | 'assistant';
   content: string;
@@ -200,6 +203,7 @@ export interface AssistantMessage {
 }
 
 export interface AssistantHistoryResponse extends Page<AssistantMessage> {
+  provider: 'gemini' | 'demo';
   available: boolean;
 }
 

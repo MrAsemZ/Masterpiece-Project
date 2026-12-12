@@ -3,20 +3,27 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\TaxYearRequest;
+use App\Http\Requests\Api\FinancialReportRequest;
 use App\Services\Accounting\ApprovalPosting;
+use App\Services\Tax\FederalTaxEstimator;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
-    public function __invoke(TaxYearRequest $request, ApprovalPosting $posting): JsonResponse
+    public function __invoke(FinancialReportRequest $request, ApprovalPosting $posting, FederalTaxEstimator $preview): JsonResponse
     {
         $user = $request->user();
         $year = $request->year();
         $pending = $user->transactions()->availableForReview()->count();
         $hasApproval = $user->transactions()->where('status', 'approved')->exists();
         $hasTransactions = $pending > 0 || $hasApproval;
-        $balances = $hasApproval ? $posting->dashboard($user, $year) : null;
+        [$balances, $estimateReady] = $request->previewRequested()
+            ? DB::transaction(fn () => [
+                $posting->dashboard($user, $year),
+                $preview->estimate($user, $year)['estimate'] !== null,
+            ])
+            : [$posting->dashboard($user, $year), false];
 
         return response()->json([
             'state' => $hasTransactions ? 'active' : 'new',
@@ -24,7 +31,7 @@ class DashboardController extends Controller
             'onboarding' => [
                 'first_import' => $user->importBatches()->where('imported_rows', '>', 0)->exists(),
                 'first_approval' => $hasApproval,
-                'estimate_ready' => false,
+                'estimate_ready' => $estimateReady,
             ],
             'pending_review_count' => $pending,
             'totals' => $balances['totals'] ?? null,

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model as EloquentModel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use RuntimeException;
 use WeakMap;
 
 class AuditLogger
@@ -53,15 +54,39 @@ class AuditLogger
         ?int $actingAsAdminId = null,
         ?Request $request = null,
     ): AuditLog {
+        return AuditLog::create(
+            $this->context($request, $actor, $actorId, $actingAsAdminId)
+            + $this->event($action, $subject, $beforeValues, $afterValues, $userId)
+        );
+    }
+
+    // Cast every model's audit data before the multi-row insert, sharing only request context.
+    // Each imported transaction and suggestion still has its own searchable history.
+    public function logCreations(iterable $creations): void
+    {
+        $context = $this->context();
+        $rows = [];
+        foreach ($creations as [$subject, $values]) {
+            $event = $this->event('model.created', $subject, [], $values);
+            $rows[] = (new AuditLog($context + $event))->getAttributes();
+        }
+
+        if ($rows !== [] && ! AuditLog::query()->insert($rows)) {
+            throw new RuntimeException('The creation audit records could not be written.');
+        }
+    }
+
+    private function context(
+        ?Request $request = null,
+        ?string $actor = null,
+        ?int $actorId = null,
+        ?int $actingAsAdminId = null,
+    ): array {
         $request ??= app()->bound('request') ? request() : null;
         $authUser = Auth::user();
         $actingAsAdminId ??= $request?->hasSession()
             ? $request->session()->get('admin_impersonator_id')
             : null;
-
-        if ($userId === null && $subject !== null) {
-            $userId = $this->subjectUserId($subject);
-        }
 
         if ($actor === null) {
             $actor = $actingAsAdminId !== null || $authUser?->is_admin
@@ -73,21 +98,32 @@ class AuditLogger
             $actorId = $actingAsAdminId ?? ($authUser?->getAuthIdentifier());
         }
 
-        return AuditLog::create([
-            'user_id' => $userId,
+        return [
             'actor' => $actor,
             'actor_id' => $actorId,
             'acting_as_admin_id' => $actingAsAdminId,
+            'ip' => $request?->ip(),
+            'user_agent' => $request?->userAgent(),
+            'request_id' => $this->requestId($request),
+        ];
+    }
+
+    private function event(
+        string $action,
+        ?EloquentModel $subject,
+        array $beforeValues,
+        array $afterValues,
+        ?int $userId = null,
+    ): array {
+        return [
+            'user_id' => $userId ?? ($subject ? $this->subjectUserId($subject) : null),
             'action' => $action,
             'subject_type' => $subject?->getMorphClass(),
             'subject_id' => $subject?->getKey(),
             'before_values' => $this->withoutSecrets($beforeValues),
             'after_values' => $this->withoutSecrets($afterValues),
-            'ip' => $request?->ip(),
-            'user_agent' => $request?->userAgent(),
-            'request_id' => $this->requestId($request),
             'created_at' => now(),
-        ]);
+        ];
     }
 
     /** @param array<string, mixed> $values @return array<string, mixed> */

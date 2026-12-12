@@ -11,7 +11,6 @@ import './review-ledger.css';
 
 export default function ReviewPage() {
   const [page, setPage] = useState(1);
-  const queue = useAppData('review', { page });
   const categories = useAppData('categories');
   const { readOnly, reason } = useCustomer();
   const [selected, setSelected] = useState({});
@@ -31,6 +30,15 @@ export default function ReviewPage() {
   const pendingFocus = useRef(false);
   const bulkTrigger = useRef(null);
   const createTrigger = useRef(null);
+  const paused = busy || bulkOpen || createFor !== null || confirmCategory !== null;
+  const queue = useAppData('review', page === 1 ? undefined : { page }, {
+    refetchInterval(query) {
+      const { data, dataUpdateCount } = query.state;
+      if (paused || !data?.ai_suggestions_enabled || dataUpdateCount >= 7) return false;
+      return data.data.some(item => !item.transaction.category_id && item.suggestion && !item.suggestion.category)
+        ? 5000 : false;
+    },
+  });
   const items = queue.data?.data ?? [];
   const current = items.find(item => item.transaction.id === activeId) ?? items[0];
   const transaction = current?.transaction;
@@ -50,7 +58,7 @@ export default function ReviewPage() {
   async function refresh() {
     const result = await queue.reload();
     if (result.data && page > result.data.last_page) setPage(result.data.last_page);
-    window.dispatchEvent(new Event('customer-data-changed'));
+    window.dispatchEvent(new CustomEvent('customer-data-changed', { detail: { refreshedPage: page } }));
   }
   async function approve(item) {
     if (busy || readOnly || !chosen(item)) return;
@@ -66,8 +74,17 @@ export default function ReviewPage() {
   };
   async function bulk() {
     if (busy || readOnly || !high.length) return;
-    setBusy(true); setError('');
-    try { const response = await appRequest('bulkApprove', { transaction_ids: high.map(item => item.transaction.id) }); setNotice(`${response.approved_transaction_ids.length} approved. ${response.skipped_transaction_ids.length} skipped.`); setBulkOpen(false); await refresh(); }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const response = await appRequest('bulkApprove', { transaction_ids: high.map(item => item.transaction.id) });
+      if (!Array.isArray(response?.approved_transaction_ids) || !Array.isArray(response?.skipped_transaction_ids)) {
+        throw new Error('Could not verify the approvals. Refresh the queue before retrying.');
+      }
+      pendingFocus.current = true;
+      setNotice(`${response.approved_transaction_ids.length} approved. ${response.skipped_transaction_ids.length} skipped.`);
+      setBulkOpen(false);
+      await refresh();
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not approve these transactions. Please try again.'); }
     finally { setBusy(false); }
   };
@@ -75,7 +92,15 @@ export default function ReviewPage() {
     event.preventDefault();
     if (readOnly || busy || createFor === null) return;
     setBusy(true); setError('');
-    try { const response = await appRequest('categoryCreate', { name: categoryName.trim(), kind }); await categories.reload(); setSelected(value => ({ ...value, [createFor]: response.category.id })); setCreateFor(null); setNotice('Category created. Review and approve the transaction when ready.'); }
+    try {
+      const response = await appRequest('categoryCreate', { name: categoryName.trim(), kind });
+      if (!response?.category?.id) throw new Error('Could not verify the new category. Refresh the list before retrying.');
+      const updated = await categories.reload();
+      if (updated.error) throw new Error('Category created. Reload the category list to select it.');
+      setSelected(value => ({ ...value, [createFor]: response.category.id }));
+      setCreateFor(null);
+      setNotice('Category created. Review and approve the transaction when ready.');
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create this category. Please try again.'); }
     finally { setBusy(false); }
   };
@@ -103,7 +128,7 @@ export default function ReviewPage() {
   };
   function keyboard(event) {
     if (event.target.closest('input, select, textarea, a, [contenteditable="true"], button:not(.review-row)')) return;
-    if (event.altKey || event.ctrlKey || event.metaKey || bulkOpen || createFor !== null || confirmCategory !== null) return;
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || bulkOpen || createFor !== null || confirmCategory !== null) return;
     if (!current || busy) return;
     const row = event.target.closest('.review-row');
     const focused = row ? items.find(item => String(item.transaction.id) === row.dataset.id) : current;
@@ -137,11 +162,12 @@ export default function ReviewPage() {
       {transaction.merchant && transaction.description !== transaction.merchant && <p className="review-description">{transaction.description}</p>}
       <strong className="review-amount">{money(transaction.amount_cents)}</strong>
       <section className="review-suggestion" data-band={suggestion?.confidence_band} aria-label="Category suggestion">
-        <div className="review-suggestion-meta"><span><Tag size={16} aria-hidden="true" />Suggested category</span>
-          {suggestion && <span>{suggestion.confidence}% · {suggestion.confidence_band} confidence</span>}
+        <div className="review-suggestion-meta"><span><Tag size={16} aria-hidden="true" />{suggestion?.source === 'ai' ? 'AI suggestion' : suggestion?.category ? 'Rule suggestion' : 'Suggested category'}</span>
+          {suggestion?.category && <span>{suggestion.confidence}% · {suggestion.confidence_band} confidence</span>}
         </div>
         <h3>{suggestion?.category?.name || 'No suggestion'}</h3>
         {suggestion?.reason && <p>{suggestion.reason}</p>}
+        {queue.data.ai_suggestions_enabled && suggestion && !suggestion.category && <button type="button" className="ir-secondary" disabled={busy} onClick={() => void queue.reload()}>Refresh suggestions</button>}
       </section>
       <label htmlFor="review-category">Bookkeeping category</label>
       <select id="review-category" ref={categorySelect} value={chosenId} disabled={readOnly || busy || !categories.data}
@@ -232,7 +258,7 @@ export default function ReviewPage() {
     <section className="ir-page review-ledger" onKeyDown={keyboard}>
       <header className="review-header">
         <div><h1>Review queue</h1><p>Check each suggested category before the transaction enters your books.</p></div>
-        {!!items.length && <ActionButton ref={bulkTrigger} disabled={busy || !high.length} onClick={() => setBulkOpen(true)}>Approve high confidence ({high.length})</ActionButton>}
+        {!!items.length && <ActionButton ref={bulkTrigger} disabled={busy || !high.length} onClick={() => { setError(''); setBulkOpen(true); }}>Approve high confidence ({high.length})</ActionButton>}
       </header>
       <SampleNotice endpoint="review" />
       <CustomerState loading={queue.loading || categories.loading} error={queue.error || categories.error} retry={() => { queue.reload(); categories.reload(); }} />

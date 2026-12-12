@@ -1,3 +1,4 @@
+/** Endpoints marked as mock have no live implementation and stay disabled. */
 export const MOCK_ENDPOINTS = {
   dashboard: { method: 'GET', path: '/api/dashboard', mock: false },
   bankConnections: { method: 'GET', path: '/api/bank-connections', mock: false },

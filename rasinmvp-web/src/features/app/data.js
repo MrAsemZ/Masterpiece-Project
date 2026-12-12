@@ -16,11 +16,12 @@ export function money(cents) {
  * @param {Record<string, string|number>} [params]
  * @returns {{data: T|null, loading: boolean, error: Error|null, reload: Function}}
  */
-export function useAppData(key, params) {
+export function useAppData(key, params, options) {
   const query = useQuery({
     queryKey: ['customer', key, params],
     queryFn: () => appRequest(key, undefined, params),
     retry: false,
+    ...options,
   });
   return { data: query.data, loading: query.isLoading, error: query.error, reload: query.refetch };
 }

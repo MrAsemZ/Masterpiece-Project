@@ -15,7 +15,10 @@ export function ToastProvider({ children }) {
   const dismiss = useCallback((id) => setToasts(items => items.filter(item => item.id !== id)), []);
   const toast = useCallback((message) => {
     const id = nextToastId++;
-    setToasts(items => [...items, { ...message, id }]);
+    setToasts(items => {
+      const remaining = message.group ? items.filter(item => item.group !== message.group) : items;
+      return [...remaining, { ...message, id }];
+    });
     window.setTimeout(() => dismiss(id), 6500);
   }, [dismiss]);
   const value = useMemo(() => ({ toast }), [toast]);

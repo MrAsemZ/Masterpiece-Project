@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Accounting\ApprovalPosting;
+use App\Services\Accounting\UnsupportedPosting;
 use Illuminate\Support\Facades\DB;
 
 class CustomerReview
@@ -72,24 +73,39 @@ class CustomerReview
         return DB::transaction(function () use ($user, $ids, $threshold): array {
             $transactions = $user->transactions()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             abort_unless($transactions->count() === count($ids), 404);
+
+            // Load only after locking the sources, then hold the selected categories through posting.
+            // An edit that finished first wins and no later change can slip into this approval.
+            $transactions->load('pendingSuggestion')->loadExists('journalEntries');
+            $categoryIds = $transactions->map(fn (Transaction $row) => $row->category_id ?? $row->pendingSuggestion?->suggested_category_id)
+                ->filter()->unique()->values()->all();
+            $categories = Category::query()->visibleTo($user)->where('is_active', true)->whereKey($categoryIds)
+                ->orderBy('id')->sharedLock()->get()->keyBy('id');
             $approved = $skipped = [];
 
             foreach ($ids as $id) {
                 $transaction = $transactions->get($id);
-                $suggestion = $transaction->pendingSuggestion()->first();
+                $suggestion = $transaction->pendingSuggestion;
                 $categoryId = $transaction->category_id ?? $suggestion?->suggested_category_id;
                 if ($transaction->status !== 'pending' || $transaction->bank_feed_state === 'removed' || $suggestion === null || $suggestion->confidence < $threshold || $categoryId === null) {
                     $skipped[] = $id;
                     continue;
                 }
 
-                $category = Category::query()->visibleTo($user)->where('is_active', true)->find($categoryId);
+                $category = $categories->get($categoryId);
                 if ($category === null) {
                     $skipped[] = $id;
                     continue;
                 }
 
-                $this->approveTransaction($transaction, $category);
+                // A savepoint rolls back just an unsupported classification. Other failures abort the batch.
+                // Skipped rows keep their original suggestion and stay available for review.
+                try {
+                    DB::transaction(fn () => $this->approveTransaction($transaction, $category));
+                } catch (UnsupportedPosting) {
+                    $skipped[] = $id;
+                    continue;
+                }
                 $approved[] = $id;
             }
 
@@ -119,16 +135,22 @@ class CustomerReview
         return Category::query()->visibleTo($user)->where('is_active', true)->findOrFail($id);
     }
 
+    // Keep suggestion, transaction, journal and observed audit writes in the caller's transaction.
+    // A failed posting must leave the purchase pending with no partial history.
     private function approveTransaction(Transaction $transaction, Category $category): Transaction
     {
+        abort_if($transaction->journal_entries_exists ?? $transaction->journalEntries()->exists(), 409,
+            'A pending transaction already has a journal entry.');
         $transaction->update(['status' => 'approved', 'category_id' => $category->id]);
         $transaction->setRelation('category', $category);
-        $suggestion = $transaction->pendingSuggestion()->first();
+        $suggestion = $transaction->pendingSuggestion;
+        abort_if($suggestion !== null && $suggestion->user_id !== $transaction->user_id, 409,
+            'The suggestion does not belong to this transaction owner.');
         $suggestion?->update([
             'status' => 'approved', 'approved_category_id' => $category->id, 'approved_at' => now(),
         ]);
         $this->posting->post($transaction);
 
-        return $transaction;
+        return $transaction->unsetRelation('pendingSuggestion');
     }
 }

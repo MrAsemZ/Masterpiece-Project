@@ -25,7 +25,7 @@ export function ContactPage() {
 
 export function AboutPage() {
   return <div className="press-interior"><header><h1>About Rasin</h1><p>Bookkeeping for independent businesses, one reviewed transaction at a time.</p></header>
-    <div className="press-split"><h2>How your books come together</h2><div className="press-prose"><p>Bring in transactions from a linked bank or a CSV. Rasin suggests a category and shows the reasoning behind it. You decide which category belongs in your books.</p><p>Your review queue keeps pending decisions together. Your transaction history records what you approved.</p><Link className="text-action" to="/#review-demo">Try a sample transaction <ArrowRight size={16}/></Link></div></div></div>;
+    <div className="press-split"><h2>How your books come together</h2><div className="press-prose"><p>Bring in transactions from a linked bank or a CSV. Rasin suggests a category and shows the reasoning behind it. You decide which category belongs in your books.</p><p>For example, a software subscription arrives as pending. Check the suggested category, correct it if needed, then approve it to see the expense in your books.</p><Link className="text-action" to="/#review-demo">Try a sample transaction <ArrowRight size={16}/></Link></div></div></div>;
 }
 
 const legalPages = {

@@ -52,21 +52,21 @@ export default function App() {
     <Route path="/app/sign-up" element={<CustomerAuthPage mode="register" />} />
     <Route path="/app/forgot-password" element={<CustomerAuthPage mode="forgot" />} />
     <Route path="/app/reset-password" element={<CustomerAuthPage mode="reset" />} />
-    <Route path="/app" element={<CustomerLayout />}>
-      <Route index element={<DashboardPage />} />
-      <Route path="import" element={<ImportPage />} />
-      <Route path="bank-connections" element={<BankConnectionsPage />} />
-      <Route path="review" element={<ReviewPage />} />
-      <Route path="transactions" element={<TransactionsPage />} />
-      <Route path="tax" element={<TaxPage />} />
-      <Route path="tax-estimate" element={<TaxPage />} />
-      <Route path="assistant" element={<AssistantPage />} />
-      <Route path="profile" element={<ProfilePage />} />
-      <Route path="help" element={<HelpPage />} />
-      <Route path="accounts" element={<AccountsPage />} />
-      <Route path="chart-of-accounts" element={<AccountsPage />} />
-    </Route>
     <Route element={<RequireAuth />}>
+      <Route path="/app" element={<CustomerLayout />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="import" element={<ImportPage />} />
+        <Route path="bank-connections" element={<BankConnectionsPage />} />
+        <Route path="review" element={<ReviewPage />} />
+        <Route path="transactions" element={<TransactionsPage />} />
+        <Route path="tax" element={<TaxPage />} />
+        <Route path="tax-estimate" element={<TaxPage />} />
+        <Route path="assistant" element={<AssistantPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="help" element={<HelpPage />} />
+        <Route path="accounts" element={<AccountsPage />} />
+        <Route path="chart-of-accounts" element={<AccountsPage />} />
+      </Route>
       <Route element={<RequireAdmin />}>
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<OverviewPage />} />

@@ -11,6 +11,7 @@ class AssistantMessageResource extends JsonResource
     {
         return $this->resource->only(['id', 'role', 'content']) + [
             'created_at' => $this->created_at->toISOString(),
+            'provider' => $this->role === 'assistant' ? ($this->ai_model ? 'gemini' : 'demo') : null,
             'source' => $this->metadata['source'] ?? null,
         ];
     }

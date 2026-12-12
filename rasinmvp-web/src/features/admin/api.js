@@ -1,6 +1,6 @@
 import { api } from '../../lib/api';
 import { MOCK_ENDPOINTS, endpointUsesMock } from './mockConfig';
-import { overviewSupplementMock, subscriptionsMock } from './mocks';
+import { overviewMock, overviewSupplementMock, subscriptionsMock, usersMock, userDetailMock, auditLogMock, accuracyMock } from './mocks';
 
 /**
  * @template T
@@ -10,19 +10,34 @@ import { overviewSupplementMock, subscriptionsMock } from './mocks';
  */
 
 export const adminApi = {
-  overview: async () => (await api.get('/api/admin/overview')).data,
+  overview: async () => {
+    if (endpointUsesMock('overview')) return overviewMock;
+    return (await api.get('/api/admin/overview')).data;
+  },
   overviewSupplement: async () => {
-    if (MOCK_ENDPOINTS.overviewSupplement.mock) return endpointUsesMock('overviewSupplement') ? overviewSupplementMock : null;
+    if (endpointUsesMock('overviewSupplement')) return overviewSupplementMock;
     return (await api.get(MOCK_ENDPOINTS.overviewSupplement.path)).data;
   },
-  users: async (params) => (await api.get('/api/admin/users', { params })).data,
-  user: async (id, page = 1) => (await api.get(`/api/admin/users/${id}`, { params: { page } })).data,
+  users: async (params) => {
+    if (endpointUsesMock('users')) return usersMock;
+    return (await api.get('/api/admin/users', { params })).data;
+  },
+  user: async (id, page = 1) => {
+    if (endpointUsesMock('users')) return userDetailMock;
+    return (await api.get(`/api/admin/users/${id}`, { params: { page } })).data;
+  },
   suspend: async (id) => (await api.post(`/api/admin/users/${id}/suspend`)).data,
   unsuspend: async (id) => (await api.post(`/api/admin/users/${id}/unsuspend`)).data,
-  auditLog: async (params) => (await api.get('/api/admin/audit-log', { params })).data,
-  accuracy: async () => (await api.get('/api/admin/ai-accuracy')).data,
+  auditLog: async (params) => {
+    if (endpointUsesMock('auditLog')) return auditLogMock;
+    return (await api.get('/api/admin/audit-log', { params })).data;
+  },
+  accuracy: async () => {
+    if (endpointUsesMock('accuracy')) return accuracyMock;
+    return (await api.get('/api/admin/ai-accuracy')).data;
+  },
   subscriptions: async () => {
-    if (MOCK_ENDPOINTS.subscriptions.mock) return endpointUsesMock('subscriptions') ? subscriptionsMock : null;
+    if (endpointUsesMock('subscriptions')) return subscriptionsMock;
     return (await api.get(MOCK_ENDPOINTS.subscriptions.path)).data;
   },
   startImpersonation: async (id) => (await api.post(`/api/admin/impersonate/${id}`)).data,

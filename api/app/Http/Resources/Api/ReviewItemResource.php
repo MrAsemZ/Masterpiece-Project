@@ -17,6 +17,7 @@ class ReviewItemResource extends JsonResource
             'suggestion' => $suggestion ? [
                 'id' => $suggestion->id,
                 'category' => $suggestion->suggestedCategory?->only(['id', 'name']),
+                'source' => $suggestion->source,
                 'confidence' => $suggestion->confidence,
                 'confidence_band' => ConfidenceBand::for($suggestion->confidence),
                 'reason' => $suggestion->reason,

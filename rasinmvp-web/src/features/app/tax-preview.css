@@ -1,0 +1,37 @@
+.tax-page { grid-template-columns: minmax(0, 1fr); font-variant-numeric: tabular-nums; }
+.tax-page .card { padding: clamp(16px, 2vw, 28px); overflow-wrap: anywhere; }
+.tax-page h2 { font: 600 clamp(22px, 2.2vw, 30px)/1.16 var(--display); letter-spacing: -.035em; }
+.tax-page h2 + p, .tax-page p + .muted { margin-top: 8px; }
+.tax-page a { text-decoration: underline; text-underline-offset: 3px; }
+.tax-page .button, .tax-page select { min-height: 44px; }
+.tax-page .support-actions a { padding-block: 10px; }
+.tax-scope { background: var(--ledger-paper); }
+.tax-scope .support-actions { margin-top: 16px; }
+.tax-assumptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 16px 24px;
+  margin-block: 16px;
+  padding-block: 16px;
+  border-block: 1px solid var(--ledger-rule);
+}
+.tax-assumptions strong { display: block; margin-bottom: 5px; }
+.tax-breakdown, .tax-payments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 20px;
+}
+.tax-page .customer-ledger-rows { margin-block: 16px; }
+.tax-page .customer-ledger-rows > div { flex-wrap: wrap; padding-block: var(--book-row); gap: 6px 12px; }
+.tax-page .customer-ledger-rows dd { margin-left: auto; white-space: normal; }
+.tax-page .customer-total-row { border-bottom-color: var(--text); }
+.tax-breakdown a { display: inline-block; margin-top: 12px; }
+.tax-payments { scroll-margin-top: 24px; }
+.tax-payments > * { min-width: 0; }
+.tax-payments h3 { font-size: 18px; }
+.tax-payments form { border-top: 1px solid var(--ledger-rule); padding-top: 16px; }
+@media (max-width: 700px) {
+  .tax-page .page-title .support-form label { grid-template-columns: auto 1fr; align-items: center; gap: 12px; }
+  .tax-page .support-actions { gap: 8px; }
+  .tax-page .support-actions .button { width: 100%; }
+}

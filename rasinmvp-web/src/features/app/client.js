@@ -1,12 +1,14 @@
 import axios from 'axios';
 import { api } from '../../lib/api';
-import { sampleBilling } from './mocks';
 import { endpointUsesMock, MOCK_ENDPOINTS } from './mockConfig';
 
 let readOnly = false;
 export function setCustomerReadOnly(value) { readOnly = value; }
-export async function customerSession() {
-  return (await api.get('/api/user')).data;
+
+export async function customerSession(signal) {
+  const { data } = await api.get('/api/user', { signal });
+  if (!data?.user?.id) throw new Error('Could not confirm your session.');
+  return data;
 }
 
 /**
@@ -20,14 +22,10 @@ export async function appRequest(key, body, params = {}) {
   const endpoint = MOCK_ENDPOINTS[key];
   if (!endpoint) throw new Error('Unknown customer endpoint: ' + key);
   if (readOnly && endpoint.method !== 'GET') throw new Error('Read-only: viewing as a customer. Changes are disabled.');
-  if (endpointUsesMock(key)) {
-    if (key === 'billing') return structuredClone(sampleBilling);
-    throw new Error(key === 'accountCreate' ? 'Account creation is not available yet.' : 'Billing actions are not available yet.');
-  }
+  if (endpointUsesMock(key)) throw new Error('This feature is unavailable.');
   const url = endpoint.path.replace(':id', encodeURIComponent(String(params.id ?? '')));
   const query = { ...params }; delete query.id;
   try {
-    if (endpoint.method !== 'GET') await api.get('/sanctum/csrf-cookie');
     return (await api.request({ method: endpoint.method, url, data: body, params: query })).data;
   } catch (cause) {
     /**
@@ -37,6 +35,8 @@ export async function appRequest(key, body, params = {}) {
      */
     if (axios.isAxiosError(cause)) {
       const response = cause.response?.data;
+      if (cause.response?.status === 419) throw new Error('Your session expired. Reload the page and try again.');
+      if (cause.response?.status >= 500 && cause.response.status !== 503) throw new Error('The service is temporarily unavailable. Please try again.');
       throw new Error(response?.errors ? Object.values(response.errors).flat().join(' ') : response?.message || 'Could not reach the API. Please try again.');
     }
     throw cause;

@@ -2,19 +2,43 @@ import { Link } from 'react-router-dom';
 import './support-pages.css';
 
 const glossary = [
-  ['Confidence', 'how sure the AI is about a category, from 0 to 100%. Low is below 50%, medium is 50–79%, and high is 80–100%. Check the suggestion before approving.'],
-  ['Approve', 'you agree with the category. Only approved transactions count in your totals and tax.'],
-  ['Uncategorized', 'the AI could not tell what this is. Pick a category yourself.'],
-  ['Net profit', 'revenue minus deductible expenses.'],
-  ['Self-employment tax', 'Social Security and Medicare tax that freelancers pay on their own profit (15.3% of 92.35% of net profit).'],
-  ['Standard deduction', 'a fixed amount ($16,100 for a single filer in 2026) that lowers your taxable income.'],
-  ['Estimated payments', 'tax you pay during the year (Apr 15, Jun 15, Sep 15, Jan 15) instead of all at once.'],
-  ['QBI deduction', 'a deduction that can lower tax for some business owners. Rasin does not include it yet, so your estimate can run slightly high.'],
-  ['Chart of accounts', 'the list of buckets your money moves between, like Business Checking, Service income and Software. Rasin creates it for you.'],
-  ['Double-entry bookkeeping', 'every transaction is recorded twice, where the money came from and where it went, so the books always balance.'],
-  ["Owner's draw", 'money you take out of the business for yourself. It is not a business expense.'],
+  ['Confidence', 'How closely a transaction matches a suggested category. Even a 100% match waits for your approval.'],
+  ['Approve', 'Confirm the final category and post the transaction to your books. Pending transactions stay out of book totals.'],
+  ['Uncategorized', 'A transaction with no category selected yet. Choose one before approval.'],
+  ['Net profit', 'Book revenue minus the full cost of business expenses.'],
+  ['Profit for tax', 'The preview subtracts only eligible expenses from income. Unreviewed categories contribute no deductions. Confirming a category can change the preview for earlier activity without changing your books.'],
+  ['Self-employment tax', 'The preview includes regular Social Security and Medicare taxes on qualifying self-employment earnings.'],
+  ['Standard deduction', 'An amount the single-filer preview subtracts when figuring taxable income.'],
+  ['QBI deduction', 'The qualified business income deduction is outside the scope of this preview.'],
+  ['Recorded payments', 'Federal payments you enter for a tax year. Recording one does not send money. Categorizing a bank transaction does not add it to payment history.'],
+  ['Estimated remainder', 'The preview after counted payments. A zero remainder does not confirm a refund. Rasin does not calculate installments.'],
+  ['Chart of accounts', 'A directory of the accounts used to record activity. A checking account shows recorded movements and may differ from your bank balance.'],
+  ['Double-entry bookkeeping', 'An approved transaction has matching debit and credit entries. They describe both sides of the same movement.'],
+  ["Owner’s draw", 'A withdrawal for personal use reduces owner equity and stays out of business expenses.'],
 ];
 
 export default function HelpPage() {
-  return <div className="support-page"><header className="page-title"><div><h1>Help</h1><p className="muted">A short guide to your books.</p></div></header><section className="card support-prose"><h2>How Rasin works</h2><ol><li>Upload a bank CSV.</li><li>AI suggests a category for each transaction.</li><li>You approve, and your tax estimate updates.</li></ol><Link to="/app/import">Import transactions</Link></section><section className="card support-prose"><h2>Words we use</h2><dl className="support-glossary">{glossary.map(([term, definition]) => <div key={term}><dt>{term}</dt><dd>{definition}</dd></div>)}</dl></section><section className="card support-prose"><h2>CSV help</h2><p>Use date, description and amount columns. A balance column is ignored.</p><p>Check rejected rows for a missing date or amount, correct the CSV, and import again.</p><Link to="/app/import">Go to Import</Link></section></div>;
+  return <div className="support-page">
+    <header className="page-title"><div><h1>Help</h1><p className="muted">A short guide to your books.</p></div></header>
+    <section className="card support-prose">
+      <h2>How Rasin works</h2>
+      <ol>
+        <li><Link to="/app/bank-connections">Connect a bank</Link> or <Link to="/app/import">upload a CSV</Link>.</li>
+        <li><Link to="/app/review">Review suggestions</Link>, correct categories and approve transactions to update your books.</li>
+        <li>Check the assumptions in the optional <Link to="/app/tax-estimate?year=2026">2026 federal preview</Link>. Pending activity in the period can block the estimate.</li>
+      </ol>
+    </section>
+    <section className="card support-prose">
+      <h2>Words we use</h2>
+      <dl className="support-glossary">
+        {glossary.map(([term, definition]) => <div key={term}><dt>{term}</dt><dd>{definition}</dd></div>)}
+      </dl>
+    </section>
+    <section className="card support-prose">
+      <h2>CSV help</h2>
+      <p>Use date, description and amount columns. A balance column is ignored.</p>
+      <p>Check rejected rows for a missing date or amount, correct the CSV, and import again.</p>
+      <Link to="/app/import">Go to Import</Link>
+    </section>
+  </div>;
 }

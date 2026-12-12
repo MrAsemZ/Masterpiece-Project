@@ -64,3 +64,19 @@
 .chart-values table {margin-top:12px}.chart-values td:last-child,.chart-values th:last-child {text-align:right}
 @media(max-width:900px) {.workspace-bar {position:sticky;top:0;z-index:12;background:var(--bg);padding-block:8px;min-height:54px}.workspace-name {min-width:0}.customer-main [id]{scroll-margin-top:70px}}
 @media(max-width:640px) {.chart-values td:last-child{text-align:left}.profit-axis{flex-basis:22px}}
+.books-overview, .account-register, .pending-preview > div > * { min-width: 0; overflow-wrap: anywhere; }
+.account-search input { min-width: 0; width: 100%; }
+.pending-preview > div, .account-summary, .support-section-links { flex-wrap: wrap; }
+.support-section-links a { display: inline-flex; align-items: center; min-height: 36px; }
+.customer-ledger-page, .books-overview { grid-template-columns: minmax(0, 1fr); }
+.books-overview > *, .books-work > *, .customer-ledger-page > * { min-width: 0; }
+.dash-recent { overflow-x: auto; }
+.profit-bar span { background: var(--bg); color: var(--text); padding-inline: 2px; }
+.dash-review h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pending-count { font: 600 13px/1.4 var(--font-sans, system-ui); letter-spacing: 0; color: var(--muted); }
+@media (max-width: 700px) {
+  .dash-review { order: -1; padding-top: 0; border-top: 0; }
+  .dash-review .pending-preview { margin-top: 12px; }
+  .dash-review .customer-ledger-link { margin-top: 12px; }
+  .customer-ledger-page .books-overview { gap: 20px; }
+}

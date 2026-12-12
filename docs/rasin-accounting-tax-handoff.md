@@ -1,0 +1,61 @@
+# Rasin backend implementation prompt
+
+A’sem, send the text below to the implementation agent. The first response should be a plan. **Only your subsequent explicit approval delegates the named calculation work.** You can approve the ledger first and defer the optional tax preview. This document alone grants no permission to edit protected code.
+
+---
+
+I want you to implement the customer double-entry books and a limited 2026 US federal tax scenario for Rasin. Work through the milestones in order. Start with a short plan and wait for my OK before changing anything. Name the files, risks and any conflicts. Tell me exactly which scope I am approving, including the optional preview query and the proposed 409 and 422 errors.
+
+My explicit OK for a named milestone authorizes a one-task exception to the owner-only rule **only for the customer calculations listed in that milestone**, their wiring, tests and documentation. If my approval does not cover an item, leave it untouched. Admin overview, last active and subscriptions remain protected. Never use this exception for any other money code.
+
+## 1. Read and plan
+
+Read `PROJECT_PLAN.md`, root `AGENTS.md`, `api/AGENTS.md`, [`docs/rasin-accounting-tax-plan.md`](rasin-accounting-tax-plan.md) including the worked example, `docs/status-api.md`, `docs/user-app-endpoints.md` and the actual files. Recheck the official 2026 IRS and SSA sources linked in the design. Report discrepancies before implementing a rule. Never copy rates from sample UI data or from a different tax year.
+
+Read the following under `api/` before proposing changes.
+
+- `app/Services/Review/CustomerReview.php`, `app/Services/Accounting/*`, `app/Services/Tax/*`, `app/Providers/AppServiceProvider.php`, `app/Observers/AuditObserver.php` and `app/Services/AuditLogger.php`.
+- `app/Actions/Fortify/CreateNewUser.php`, `database/seeders/CategorySeeder.php`, the account, category, transaction, journal and tax payment models and migrations, append-only triggers, category creation and confirmation, categorization and `app/Services/Banking/PlaidSync.php`.
+- `routes/api.php`, customer review, dashboard, chart, tax and payment controllers, their requests and resources. Read `CustomerDemoApiTest`, `CustomerFollowupApiTest`, `PlaidSandboxTest` and related isolation, audit and category tests.
+- Read `rasinmvp-web/src/features/app/types.d.ts`, `BooksOverview.jsx`, `HelpPage.jsx` and `TaxPage.jsx` solely to check compatibility. Report copy gaps separately.
+
+## 2. Respect the working boundaries
+
+- Change only the approved Laravel customer code and tests under `api/` and the requested Markdown documentation. No frontend, admin, external AI, Plaid sync, Stripe, SMS, email or authentication changes. No Git commands, package installs, new config or agent files. No secrets or customer data in output, examples or logs.
+- No schema changes, migrations, data resets, backfills, seeder runs against real data or changes to the development database. Do not connect to `rasinmvp`. The future application should append normal journal rows on successful approvals. Exercise that behavior only in isolated tests. If a requirement needs a schema change, explain the gap and propose a separate decision.
+- Verify PHP and Composer first. Verify the effective test connection before any tests. Only one session runs PHPUnit and only on `rasinmvp_test`. Stop if isolation is uncertain. Never use the development database as a fallback. Keep all services local. No servers are needed. If explicitly needed, only use `http://localhost:8000` for the API and `http://localhost:5173` for the web. Stop and identify the owning process if a port is busy. Stop every process you start and list it.
+- Keep controllers short, validation in requests, shaping in resources and business logic in services. Keep the existing interfaces and successful JSON field names, types and nullability. No logging of reads, duplicate audit events, changes to append-only rows or hidden balance repair. Preserve customer scope, cross-customer 404, admin restrictions, suspended and closed account rules and read-only impersonation.
+
+## 3. Milestone A — balanced customer books
+
+1. Implement `ApprovalPosting` behind the existing interface. Share a period-aware journal reader across `dashboard()`, `chartOfAccounts()` and the later tax adapter. Avoid per-row queries for reports. Keep the existing single and bulk review paths and the same customer-selected final category and accuracy behavior.
+2. Post atomically inside the source transaction lock. Resolve the actual owner-scoped bank or card and exactly one appropriate counter-account. Verify the profile created at registration, including equity 3000. Use signed cents, `posted_at = transacted_at`, debit the source for positive amounts, credit the source for negative amounts and balance the other side. Apply the supported event matrix in section 4. Never assume a missing account or a custom exclusion is owner equity.
+3. Validate and append one entry and two lines per supported source. Use observed model writes. Roll back all approval, suggestion, audit and journal changes on failure. Serialize all writers on the source row. Reject HTTP reapproval as before. Internally recognize an identical locked retry and report a conflicting existing posting. Leave unclassified transfers, card payments, refunds, split settlements and other unsupported cases pending. Never infer the economic event from the merchant or sign alone.
+4. Implement the owner-scoped balances, group totals, monthly and annual profit, real zero versus empty states and reconciliation checks from sections 4 and 7. Never count lines twice. Check approvals predating real posting and `needs_attention` rows. Never silently omit them, write on GET, or report a fallback zero when history is incomplete. Document how an owner could review missing coverage later. Do not perform repairs.
+5. Report and stop for my milestone check. Include the actual test output, what changed, a sample balanced entry with synthetic figures and the remaining tax work.
+
+## 4. Milestone B — federal scenario after my approval
+
+1. Implement a pure, versioned 2026 calculation plus an adapter for `TaxEstimator::estimate(User $user, int $taxYear)`. Inject the same journal reader and one shared deductible-expense policy. Keep a deterministic as-of date for tests. No request globals in the calculator, no floats, no unverified default tax year and no external services.
+2. Use the supported profile and exact formulas, rounding and upper boundary in sections 2–6 of the design. Keep full book expenses separate from eligible expenses. Exclude unreviewed and excluded deductions. Only expense kinds may generate deductions. A later valid confirmation can change the estimate without changing the journal. Withhold unsupported treatments such as unverified vehicle use. Never turn model confidence into tax eligibility.
+3. Use the regular SE earnings threshold, capped Social Security, uncapped regular Medicare, half-SE adjustment, single standard deduction and correct marginal rate bands. Keep a signed loss. Handle the no-wage Additional Medicare boundary explicitly. Leave QBI, filing, forecasting, state taxes, safe-harbor calculations, actual remittance and installment recommendations outside this task.
+4. Read tax records once consistently for list and totals. Filter by customer, assigned tax year and actual date for the sum. Keep valid payment history available independently. Never infer a paid credit from a bank category. Never claim an overpayment is a refund. Keep both next-payment fields and the dashboard tax set-aside null.
+5. If I approve the optional preview contract, implement `scenario=single_business_2026` on the three financial GET routes as described in section 7. Validate it at the boundary. Keep default callers on real books and the clearly labeled existing tax placeholder. Enable calculated outputs only for explicitly requested, supported scenarios. If I decline that contract, exercise the new service through direct integration tests and retain the public placeholder binding. Report the exact difference. Do not change UI copy or ship a default personalized estimate.
+6. Report and stop for my milestone check. Show the test evidence and any user input, professional review or contract work still needed before a customer release.
+
+## 5. Documentation and code explanations are part of both milestones
+
+Create `docs/accounting-and-tax-implementation.md` with the actual file and function map, plain-language walkthrough from approval to journal to each response, normal debit and credit sides, unsupported cases, rounding, year-specific official links, scope assumptions, category confirmations, payment handling and the worked example. Include a reconciliation checklist, test commands and results, annual rule update instructions and known limitations. Distinguish what runs in the API from test-only behavior. Update the affected contract and status documentation after each approved milestone. Keep any project plan update limited to an accurate status entry.
+
+Inside the PHP code, follow the repository's two-line comment style at important functions and non-obvious operations. First explain the technical invariant, then explain what it protects for the customer. Cover locking, sign convention, counter-account selection, journal integrity, book versus tax profit, rounding, SE threshold and cap, half-SE deduction, marginal rates, unsupported years and payment crediting. Keep long explanations in the guide. No comments that just repeat syntax.
+
+For example, a posting function could explain that it locks the source before checking existing journal entries. The next line should explain that two approval attempts must never count the same purchase twice.
+
+## 6. Required evidence
+
+- Test real registration-style accounts and users created by factories. Some fixtures lack the provisioned chart. Supply proper fixtures for success paths and test missing accounts explicitly. Preserve useful mocked orchestration tests. Add separate tests using real bindings. Replace obsolete no-journal assertions only where the behavior has intentionally changed. Never silence an audit failure.
+- Cover single and bulk, overrides, skipped rows, duplicate requests, two concurrent approvals on isolated connections, retry, rollback on a failed second line, account ambiguity, zeros, signed cents, card versus bank, equity exclusions, unsupported transfers and refunds, Plaid corrections, old approvals, inactive historical accounts and no writes on reads. Verify the expected audit row delta per changed model. Prove isolation and impersonation restrictions.
+- Cover no activity, pending-only, exclusion-only, no profit, loss, leap-day and year boundaries in the ledger, month ordering, elapsed empty months, cumulative versus annual accounts and trial balance reconciliation. Check that the sum of monthly profits equals the annual profit.
+- Cover unreviewed categories even with stale percentages, excluded expenses, custom confirmation, qualifying meals, vehicle hold, threshold tests at $399.99, $400 and $400.01 of SE earnings, the Social Security cap, the Additional Medicare boundary, every marginal breakpoint and one cent either side. Test the annual deduction, fractional cents, overflow, unsupported years, prior-year payments made in January, future records, overpayments and cross-customer leakage.
+- Use section 6 as an independent fixture. For six approved entries expect 12 lines, debits and credits each `7600000` cents, cash movement `4400000`, book profit `4900000`, eligible expenses `1000000`, tax profit `5000000`, SE `706478`, half-SE `353239`, taxable income `3036761`, income tax `339611`, total `1046089`, payment `300000` and remaining `746089`. Prove a later 100% confirmation changes tax profit to `4950000` while book profit stays unchanged.
+- Run focused tests and the full PHPUnit suite on the verified isolated test database. List files changed with one line each, actual commands and final output, contract decisions, manual checks, any unverified behavior and all processes stopped. Distinguish tests from professional tax validation. Never mark a check passed based on source inspection alone.

@@ -59,3 +59,24 @@
 .ir-block { display: block; margin-top: 4px; }
 @media (max-width: 1100px) { .ir-review-item { grid-template-columns: 1fr 1fr; } .ir-review-controls { grid-column: 1 / -1; grid-template-columns: minmax(180px, 1fr) auto; align-items: end; } .ir-review-controls small { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .ir-page header h1 { font-size: 24px; } .ir-import-grid, .ir-review-item, .ir-review-controls { grid-template-columns: 1fr; } .ir-review-header { align-items: stretch; flex-direction: column; } .ir-card { padding: 16px; } .ir-suggestion { border-left: 0; border-top: 1px solid var(--ledger-rule); padding: 16px 0 0; } .ir-review-amount { margin-top: 8px; } .ir-review-item { gap: 16px; } .ir-table-wrap { padding: 0; } .ir-table thead { display: none; } .ir-table tr { display: block; padding: 12px 16px; border-bottom: 1px solid var(--border); } .ir-table td, .ir-table tr:last-child td { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 12px; border: 0; padding: 6px 0; text-align: left; } .ir-table td::before { content: attr(data-label); font-size: 12px; color: var(--muted); } .ir-table td .ir-block { grid-column: 2; } .ir-table .ir-money { text-align: left; } .ir-pagination { justify-content: space-between; gap: 8px; } .ir-pagination button { padding: 8px; } }
+.transaction-range { flex-basis: 100%; min-width: 0; }
+.transaction-range summary { cursor: pointer; min-height: 32px; color: var(--muted); }
+.ir-filters label { min-width: 0; }
+.ir-filters :is(select, input) { min-width: 0; max-width: 100%; }
+.ir-table-wrap { overflow-x: auto; }
+.ir-pagination { flex-wrap: wrap; }
+.ir-page .ir-card { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .ir-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; }
+  .ir-filters label:first-child, .ir-filters > label:nth-child(3), .transaction-range { grid-column: 1 / -1; min-width: 0; }
+  .ir-filters > button { grid-column: 1 / -1; }
+  .ir-filters :is(select, input) { width: 100%; }
+  .ir-table .ir-money { white-space: normal; }
+  .ir-table td, .ir-table tr:last-child td { grid-template-columns: 78px minmax(0, 1fr); padding: 4px 0; }
+  .ir-table .button { max-width: 100%; white-space: normal; height: auto; }
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+  .ir-table td, .ir-table th { padding: 12px 7px; }
+  .ir-table .ir-status { white-space: nowrap; }
+  .ir-table .button { min-width: 110px; white-space: normal; }
+}

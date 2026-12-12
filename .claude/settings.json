@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rtk php *)",
+      "Bash(php artisan *)",
+      "Bash(mysql -u root -e \"SHOW DATABASES LIKE 'rasinmvp%';\")",
+      "Bash(\"C:\\\\wamp64\\\\bin\\\\mysql\\\\mysql8.0.31\\\\bin\\\\mysql.exe\" -u root -e \"SHOW DATABASES LIKE 'rasinmvp%';\")",
+      "Bash(find /c/wamp64 -name \"mysql.exe\" 2>/dev/null | head -5)",
+      "Read(//c/wamp64/**)",
+      "Bash(\"/c/wamp64/bin/mariadb/mariadb11.4.9/bin/mysql.exe\" -u root -e \"SHOW DATABASES LIKE 'rasinmvp%';\")",
+      "Bash(\"/c/wamp64/bin/mariadb/mariadb11.4.9/bin/mysql.exe\" -u root -e \"SHOW DATABASES;\")",
+      "Bash(rtk curl *)",
+      "Bash(curl -s http://localhost:8000)",
+      "Bash(curl -s http://localhost:5173)",
+      "Bash(rtk grep *)",
+      "Skill(browser-automation)",
+      "Bash(node \"C:\\\\Users\\\\Orange\\\\.claude\\\\skills\\\\browser-automation\\\\browser.mjs\" http://localhost:5173 --snapshot)",
+      "Bash(node \"C:\\\\Users\\\\Orange\\\\.claude\\\\skills\\\\browser-automation\\\\browser.mjs\" http://localhost:5173/login --snapshot)",
+      "Bash(rtk read *)",
+      "Bash(node \"C:\\\\Users\\\\Orange\\\\.claude\\\\skills\\\\browser-automation\\\\browser.mjs\" --session rasin-qa-b --close)",
+      "Bash(xargs grep -l \"admin\")",
+      "Bash(node \"C:\\\\Users\\\\Orange\\\\.claude\\\\skills\\\\browser-automation\\\\browser.mjs\" --session rasin-qa --close)",
+      "Bash(node \"C:\\\\Users\\\\Orange\\\\.claude\\\\skills\\\\browser-automation\\\\browser.mjs\" --session rasin-admin --close)",
+      "Bash(node \"C:\\\\Users\\\\Orange\\\\.claude\\\\skills\\\\browser-automation\\\\browser.mjs\" --session rasin-admin2 --close)",
+      "Bash(node \"C:\\\\Users\\\\Orange\\\\.claude\\\\skills\\\\browser-automation\\\\browser.mjs\" --session rasin-admin3 --close)",
+      "Bash(pkill -f \"vite\")",
+      "Bash(pkill -f \"artisan serve\")"
+    ]
+  }
+}

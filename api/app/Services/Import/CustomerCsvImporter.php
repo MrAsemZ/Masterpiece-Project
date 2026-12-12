@@ -5,7 +5,6 @@ namespace App\Services\Import;
 use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\Categorization\MerchantRules;
-use App\Services\Categorization\TransactionSuggestion;
 use App\Services\TransactionFingerprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +13,7 @@ class CustomerCsvImporter
 {
     public function __construct(
         private CsvTransactionReader $reader,
-        private TransactionSuggestion $suggestions,
+        private CsvChunkWriter $writer,
         private MerchantRules $merchantRules,
     ) {}
 
@@ -22,10 +21,11 @@ class CustomerCsvImporter
     {
         $customer->accounts()->importable()->findOrFail($accountId);
         [$rows, $issues] = $this->reader->read($file);
+        $indexed = $this->fingerprintRows($rows);
+        unset($rows);
 
-        return DB::transaction(function () use ($customer, $accountId, $file, $rows, $issues): ImportBatch {
+        return DB::transaction(function () use ($customer, $accountId, $file, $indexed, $issues): ImportBatch {
             $account = $customer->accounts()->importable()->lockForUpdate()->findOrFail($accountId);
-            $indexed = $this->fingerprintRows($rows);
             $existing = [];
 
             foreach (array_chunk(array_keys($indexed), 500) as $fingerprints) {
@@ -51,15 +51,8 @@ class CustomerCsvImporter
             ]);
 
             $merchantCategories = $new === [] ? collect() : $this->merchantRules->categoriesFor($customer);
-            foreach ($new as $row) {
-                unset($row['line']);
-                $transaction = $batch->transactions()->create($row + [
-                    'user_id' => $customer->id, 'account_id' => $accountId, 'status' => 'pending',
-                ]);
-                $suggestion = $this->suggestions->attributes($transaction, $merchantCategories);
-                $transaction->suggestions()->create($suggestion + [
-                    'user_id' => $customer->id, 'status' => 'pending',
-                ]);
+            foreach (array_chunk($new, 250, true) as $chunk) {
+                $this->writer->write($batch, $chunk, $merchantCategories);
             }
 
             return $batch;
@@ -73,7 +66,7 @@ class CustomerCsvImporter
             $base = TransactionFingerprint::make($row['transacted_at'], $row['description'], $row['amount_cents'], 0);
             $index = $occurrences[$base] ?? 0;
             $occurrences[$base] = $index + 1;
-            $hash = TransactionFingerprint::make($row['transacted_at'], $row['description'], $row['amount_cents'], $index);
+            $hash = $index === 0 ? $base : TransactionFingerprint::make($row['transacted_at'], $row['description'], $row['amount_cents'], $index);
             $indexed[$hash] = $row + ['fingerprint' => $hash, 'occurrence_index' => $index];
         }
 

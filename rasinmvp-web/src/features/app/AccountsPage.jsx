@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { appRequest } from './client';
 import { endpointUsesMock } from './mockConfig';
@@ -41,6 +42,8 @@ function AccountDirectory({ chart }) {
 
 export default function AccountsPage() {
   const chart = useAppData('chart');
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const through = chart.data?.period.to < today ? chart.data.period.to : today;
   const { readOnly } = useCustomer();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,8 +56,17 @@ export default function AccountsPage() {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add the account. Please try again.'); }
     finally { setBusy(false); }
   }
-  return <div className="support-page"><header className="page-title"><div><h1>Chart of Accounts</h1><p className="muted">Account codes, balances, and classifications.</p></div><Dialog.Root open={open} onOpenChange={setOpen}><Dialog.Trigger asChild><ActionButton type="button" disabled={endpointUsesMock('accountCreate')} title="Account creation is not available yet.">Add account</ActionButton></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="support-dialog-overlay" /><Dialog.Content className="support-dialog"><Dialog.Title>Add account</Dialog.Title><Dialog.Description>Use this for another bank account or card, so you can import its CSV.</Dialog.Description><form onSubmit={addAccount} className="support-form"><label>Code<input name="code" required maxLength={10} /></label><label>Name<input name="name" required /></label><label>Type<select name="type"><option value="asset">Asset (bank account)</option><option value="liability">Liability (credit card)</option></select></label>{error && <p role="alert" className="form-error">{error}</p>}<div className="support-actions"><Dialog.Close asChild><ActionButton type="button">Cancel</ActionButton></Dialog.Close><ActionButton type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add account'}</ActionButton></div></form></Dialog.Content></Dialog.Portal></Dialog.Root></header>
-    <SampleNotice endpoint="chart" /><p className="muted">Balances are provisional while accounting calculations are in development.</p>{endpointUsesMock('accountCreate') && <p className="muted">Existing bookkeeping accounts are available for imports.</p>}<CustomerState loading={chart.loading} error={chart.error} retry={chart.reload} />
-    {chart.data && <><p className="muted">{chart.data.period.from} to {chart.data.period.to}</p><section className="support-metrics"><div className="card"><span>Accounts</span><strong>{chart.data.account_count}</strong></div><div className="card"><span>Revenue</span><strong>{money(chart.data.revenue_cents)}</strong></div><div className="card"><span>Expenses</span><strong>{money(chart.data.expenses_cents)}</strong></div></section><AccountDirectory chart={chart.data}/><p className="muted">Deductible expenses — costs included in your tax estimate: {chart.data.deductible_expenses_cents === null ? 'Not available yet' : money(chart.data.deductible_expenses_cents)}</p></>}
+  return <div className="support-page"><header className="page-title"><div><h1>Chart of Accounts</h1><p className="muted">Approved activity by account.</p></div><Dialog.Root open={open} onOpenChange={setOpen}><Dialog.Trigger asChild><ActionButton type="button" disabled={endpointUsesMock('accountCreate')} title={endpointUsesMock('accountCreate') ? 'Account creation is not available yet.' : undefined}>Add account</ActionButton></Dialog.Trigger><Dialog.Portal><Dialog.Overlay className="support-dialog-overlay" /><Dialog.Content className="support-dialog"><Dialog.Title>Add account</Dialog.Title><Dialog.Description>Use this for another bank account or card, so you can import its CSV.</Dialog.Description><form onSubmit={addAccount} className="support-form"><label>Code<input name="code" required maxLength={10} /></label><label>Name<input name="name" required /></label><label>Type<select name="type"><option value="asset">Asset (bank account)</option><option value="liability">Liability (credit card)</option></select></label>{error && <p role="alert" className="form-error">{error}</p>}<div className="support-actions"><Dialog.Close asChild><ActionButton type="button">Cancel</ActionButton></Dialog.Close><ActionButton type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add account'}</ActionButton></div></form></Dialog.Content></Dialog.Portal></Dialog.Root></header>
+    <SampleNotice endpoint="chart" />{endpointUsesMock('accountCreate') && <p className="muted">Existing bookkeeping accounts are available for imports.</p>}<CustomerState loading={chart.loading} error={chart.error} retry={chart.reload} />
+    {chart.data && <>
+      <p className="muted">Income and expenses cover {chart.data.period.from} through {through} (UTC). Assets, liabilities and equity include earlier recorded activity. Opening bank balances are unknown.</p>
+      <section className="support-metrics">
+        <div className="card"><span>Accounts</span><strong>{chart.data.account_count}</strong></div>
+        <div className="card"><span>Revenue</span><strong>{money(chart.data.revenue_cents)}</strong></div>
+        <div className="card"><span>Expenses</span><strong>{money(chart.data.expenses_cents)}</strong></div>
+      </section>
+      <AccountDirectory chart={chart.data} />
+      <p>Book expenses include the full cost. <Link to="/app/tax-estimate?year=2026">See how deductions work in the 2026 federal preview</Link>.</p>
+    </>}
   </div>;
 }

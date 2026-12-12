@@ -16,14 +16,20 @@ const links = [['', 'Dashboard', House], ['bank-connections', 'Bank connections'
 export default function CustomerLayout() {
   const { auth, loading, refresh, signOut } = useAuth();
   const navigate = useNavigate();
-  const queue = useAppData('review');
+  const queue = useAppData('review', undefined, { enabled: !!auth && !auth.user.is_admin });
   const queryClient = useQueryClient();
   const { pathname, hash } = useLocation();
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0);
   }, [pathname, hash]);
   useEffect(() => {
-    const refreshData = () => { void queryClient.invalidateQueries({ queryKey: ['customer'] }); };
+    const refreshData = event => {
+      const refreshed = event.detail?.refreshedPage;
+      void queryClient.invalidateQueries({
+        queryKey: ['customer'],
+        predicate: ({ queryKey: [, key, params] }) => key !== 'review' || (params?.page ?? 1) !== refreshed,
+      });
+    };
     window.addEventListener('customer-data-changed', refreshData);
     return () => window.removeEventListener('customer-data-changed', refreshData);
   }, [queryClient]);

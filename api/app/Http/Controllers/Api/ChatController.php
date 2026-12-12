@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class ChatController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, AssistantResponder $assistant): JsonResponse
     {
         $data = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
@@ -23,7 +23,10 @@ class ChatController extends Controller
         $messages = $user->chatMessages()->whereIn('role', ['user', 'assistant'])
             ->orderByDesc('id')->paginate($data['per_page'] ?? 25);
 
-        return response()->json(CustomerPage::make($messages, AssistantMessageResource::make(...)) + ['available' => $available]);
+        return response()->json(CustomerPage::make($messages, AssistantMessageResource::make(...)) + [
+            'available' => $available,
+            'provider' => $assistant->model() === null ? 'demo' : 'gemini',
+        ]);
     }
 
     public function store(Request $request, AssistantResponder $assistant): JsonResponse
@@ -32,10 +35,11 @@ class ChatController extends Controller
         $user = $request->user();
         abort_unless($user->transactions()->where('status', 'approved')->exists(), 409, 'Approve a transaction before using the assistant.');
 
-        $messages = DB::transaction(function () use ($user, $data, $assistant): array {
+        $reply = $assistant->reply($data['question']);
+        $messages = DB::transaction(function () use ($user, $data, $assistant, $reply): array {
             return [
                 $user->chatMessages()->create(['role' => 'user', 'content' => $data['question']]),
-                $user->chatMessages()->create(['role' => 'assistant', 'content' => $assistant->reply($data['question'])]),
+                $user->chatMessages()->create(['role' => 'assistant', 'content' => $reply, 'ai_model' => $assistant->model()]),
             ];
         });
 

@@ -11,8 +11,8 @@ import { adminApi } from './api';
  * @param {() => Promise<T>} queryFn
  * @returns {{data: T|undefined, isLoading: boolean, isError: boolean, error: Error|null, refetch: Function}}
  */
-function useQueryWrapper(queryKey, queryFn) {
-  return useQuery({ queryKey, queryFn });
+function useQueryWrapper(queryKey, queryFn, options) {
+  return useQuery({ queryKey, queryFn, ...options });
 }
 
 export const adminKeys = {

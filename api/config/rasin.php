@@ -4,6 +4,11 @@ return [
     'admin_email' => env('ADMIN_EMAIL', ''),
     'admin_password' => env('ADMIN_PASSWORD', ''),
     'categorizer' => env('RASIN_CATEGORIZER', 'rule'),
+    'assistant' => env('RASIN_ASSISTANT', 'demo'),
+    'gemini' => [
+        'api_key' => env('APP_ENV') === 'testing' ? null : env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL'),
+    ],
     'daily_digest' => [
         'enabled' => env('RASIN_DAILY_DIGEST_ENABLED', false),
         'default_timezone' => env('RASIN_DAILY_DIGEST_TIMEZONE', 'UTC'),

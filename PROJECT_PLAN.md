@@ -120,6 +120,14 @@ DONE
 
 \- \[ ] Apply the five Stripe migrations to the development database after approval. Set up the Stripe CLI and webhook signing secret, then verify a complete Sandbox checkout, receipt, portal and cancellation. See [Stripe Sandbox setup](docs/stripe-sandbox.md).
 
+\- \[x] December 11, 2026. Milestone A added double-entry posting to customer approvals, monthly book profit and chart balances. The [accounting guide](docs/accounting-engine-explained.md) covers the logic and the limits of incomplete history. On the existing test schema 40 focused tests passed with 656 assertions. The full suite retained the same 13 errors and one failure in Stripe tests as the baseline. No schema changes or historical backfill. Tax calculations remain protected.
+
+\- \[x] December 11, 2026. Milestone B implemented the 2026 single-business federal scenario and its opt-in preview on the three financial routes. See the [tax engine guide](docs/tax-engine-explained.md). 54 focused tests passed with 798 assertions. The full suite reproduced the 14 existing Stripe test problems on the existing test schema. The customer release still needs assumptions and scope disclosures and tax review.
+
+\- \[x] December 12, 2026. Restored server-backed customer sessions, CSV review, transaction filters, profile preferences and admin read-only access. Connected the opt-in 2026 preview to the existing calculation API. Added batch import and audit writes and optional [Gemini suggestions and chat](docs/gemini.md). Merchant and AI suggestions always require customer approval before posting. Unreviewed categories never count as deductions.
+
+\- \[x] December 12 verification. PHPUnit passed 173 tests with 3,936 assertions on the existing rasinmvp_test schema. React build and lint passed. The browser journey used a local Laravel test kernel and synthetic data. All 26 screens were rendered at three widths in two themes. [Results and release checks](docs/roadmap-verification.md).
+
 PENDING DECISIONS
 
 \- \[ ] Final category list (18 now; Bank interest removed, no replacement;
@@ -141,7 +149,7 @@ PENDING DECISIONS
 
 4\. Verify the React bank connection flow with a Sandbox institution through review and approval, including reconnect guidance and CSV fallback.
 
-5\. Finish local Stripe Sandbox verification, then connect the AI provider selected by A’sem through the existing categorizer. Keep customer approval before posting. A’sem owns ledger and tax calculations and the admin subscriptions endpoint.
+5\. Finish Stripe Sandbox verification and validate the optional Gemini integration with synthetic inputs. Confirm model quota, data terms and worker supervision before rollout. Keep customer approval before posting. A’sem owns ledger and tax calculations and the admin subscriptions endpoint.
 
 6\. Upgrade the frontend in small steps:
 
@@ -162,9 +170,9 @@ PENDING DECISIONS
 
 
 
-9\. Exclude unreviewed categories from deductions when the owner implements the estimate.
+9\. Review historical journal coverage and design transfer, refund and bank correction workflows separately. Have a tax professional review the 2026 scenario and customer disclosures before rollout. Keep unreviewed categories out of deductions and preserve the full cost in the books.
 
-10\. View as user becomes meaningful once the customer app exists. Connect the read-only session to the customer screens when they are available.
+10\. View as user now opens the customer workspace. Keep the browser and API write-blocking checks in the release checklist.
 
 The owner writes and maintains money counting, tax calculations, and the admin endpoints for overview metrics, users' last active data, and subscriptions.
 

@@ -16,12 +16,14 @@ use App\Models\User;
 use App\Observers\AuditObserver;
 use App\Services\AuditLogger;
 use App\Services\Accounting\ApprovalPosting;
-use App\Services\Accounting\PlaceholderApprovalPosting;
+use App\Services\Accounting\LedgerApprovalPosting;
 use App\Services\Assistant\AssistantResponder;
+use App\Services\Assistant\GeminiAssistantResponder;
 use App\Services\Assistant\PlaceholderAssistantResponder;
 use App\Services\Billing\StripeService;
 use App\Services\Categorization\Categorizer;
 use App\Services\Categorization\KeywordCategorizer;
+use App\Services\Gemini\GeminiClient;
 use App\Services\Tax\PlaceholderTaxEstimator;
 use App\Services\Tax\TaxEstimator;
 use Illuminate\Auth\Events\Failed;
@@ -40,11 +42,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(ApprovalPosting::class, PlaceholderApprovalPosting::class);
+        $this->app->bind(ApprovalPosting::class, LedgerApprovalPosting::class);
         $this->app->bind(TaxEstimator::class, PlaceholderTaxEstimator::class);
-        $this->app->bind(AssistantResponder::class, PlaceholderAssistantResponder::class);
+        $this->app->bind(AssistantResponder::class, fn ($app) =>
+            config('rasin.assistant') === 'gemini' && $app->make(GeminiClient::class)->configured()
+                ? $app->make(GeminiAssistantResponder::class)
+                : $app->make(PlaceholderAssistantResponder::class));
         $this->app->bind(Categorizer::class, fn ($app) => match (config('rasin.categorizer')) {
-            'rule' => $app->make(KeywordCategorizer::class),
+            'rule', 'gemini' => $app->make(KeywordCategorizer::class),
             default => throw new \LogicException('The requested categorizer is unavailable.'),
         });
         $this->app->singleton(StripeService::class);

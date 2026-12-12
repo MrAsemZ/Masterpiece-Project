@@ -93,13 +93,25 @@ class PlaidSandboxTest extends TestCase
         $this->assertSame($auditCount, AuditLog::count());
 
         $transaction = $customer->transactions()->where('plaid_transaction_id', 'posted-coffee')->firstOrFail();
+        $meals = $transaction->pendingSuggestion->suggestedCategory;
+        $customer->accounts()->create([
+            'category_id' => $meals->id, 'code' => $meals->account_code,
+            'type' => 'expense', 'name' => $meals->name, 'is_system' => true,
+        ]);
         $this->postJson("/api/review-queue/{$transaction->id}/approve", [
             'category_id' => $transaction->pendingSuggestion->suggested_category_id,
         ])->assertOk();
+        $entry = $transaction->journalEntries()->sole();
+        $this->assertSame(525, $entry->lines()->where('account_id', $transaction->account_id)->sole()->credit_cents);
         $sync->run($connection->id);
         $this->assertSame(-525, $transaction->fresh()->amount_cents);
         $this->assertSame('approved', $transaction->fresh()->status);
         $this->assertSame('needs_attention', $transaction->fresh()->bank_feed_state);
+        $this->assertSame($entry->id, $transaction->journalEntries()->sole()->id);
+        $this->assertSame(525, $entry->lines()->where('account_id', $transaction->account_id)->sole()->credit_cents);
+        $this->travelTo(now()->setDate(2026, 12, 11));
+        $this->getJson('/api/dashboard?year=2026')->assertConflict();
+        $this->getJson('/api/chart-of-accounts?year=2026')->assertConflict();
         $this->getJson('/api/bank-connections')->assertJsonPath('data.0.needs_attention_count', 1);
         $this->getJson('/api/review-queue')->assertJsonPath('counts.pending', 0);
         $this->getJson('/api/transactions')->assertJsonPath('total', 1);

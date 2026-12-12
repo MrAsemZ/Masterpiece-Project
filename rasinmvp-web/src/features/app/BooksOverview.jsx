@@ -13,9 +13,10 @@ export function ProfitChart({ months }) {
   const low = Math.min(0, ...values);
   const range = high - low || 1;
   const baseline = high || low ? 100 * high / range : 100;
+  const columnWidth = Math.max(10, ...values.map(value => money(value).length + 2));
   return <section className="profit-panel"><h2>Monthly net profit</h2>
-    <div className="profit-scroll" tabIndex={months.length > 5 ? 0 : undefined} role="region" aria-label="Monthly profit chart">
-      <div className="profit-bars" style={{minWidth: months.length * 74, '--zero': baseline + '%'}}>
+    <div className="profit-scroll" tabIndex={0} role="region" aria-label="Monthly profit chart">
+      <div className="profit-bars" style={{minWidth: `calc(25px + ${months.length * columnWidth}ch)`, '--zero': baseline + '%'}}>
         <div className="profit-axis" aria-hidden="true"><span style={{top: baseline+'%'}}>$0</span></div>
         {months.map(({month,net_profit_cents:value}) => {
           const hasValue = Number.isFinite(value);
@@ -33,7 +34,7 @@ export function ProfitChart({ months }) {
 function ReviewPreview({ count }) {
   const queue = useAppData('review');
   const row = queue.data?.data[0];
-  return <section className="dash-review"><h2>{count ? 'Ready to review' : 'Review queue'}</h2>
+  return <section className="dash-review"><h2>Review queue{count > 0 && <span className="pending-count">{count} pending</span>}</h2>
     <SampleNotice endpoint="review"/><div className={count ? 'pending-preview' : 'clear-preview'}>
       {count && row ? <><div><strong>{row.transaction.merchant || row.transaction.description}</strong><b>{money(row.transaction.amount_cents)}</b></div>
         <small>Suggested category</small><p>{row.suggestion?.category?.name || 'Choose a category'}</p></> :
@@ -56,6 +57,10 @@ export default function BooksOverview({ data }) {
     <section aria-label="Approved totals" className="book-totals">{[['Revenue','revenue_cents'],['Expenses','expenses_cents'],['Net profit','net_profit_cents']].map(([label,key])=><div key={key}><span>{label}</span><strong>{Number.isFinite(data.totals?.[key]) ? money(data.totals[key]) : 'Unavailable'}</strong></div>)}</section>
     <div className="books-work"><ProfitChart months={data.monthly_profit ?? []}/><ReviewPreview count={data.pending_review_count}/></div>
     <RecentTransactions/>
-    <section className="books-tax"><h2>Tax outlook</h2><dl><div><dt>Tax set aside</dt><dd>{Number.isFinite(data.totals?.tax_set_aside_cents) ? money(data.totals.tax_set_aside_cents) : 'Estimate pending'}</dd></div><div><dt>Next payment</dt><dd>{data.next_tax_payment ? money(data.next_tax_payment.amount_cents) + ' · ' + data.next_tax_payment.due_on : 'Estimate pending'}</dd></div></dl><Link to="/app/tax-estimate">See estimate <ArrowRight size={15}/></Link></section>
+    <section className="books-tax">
+      <h2>2026 federal preview</h2>
+      <p>Book profit includes full expenses. The optional tax preview uses eligible costs and payments you record separately.</p>
+      <Link to="/app/tax-estimate?year=2026">Check assumptions <ArrowRight size={15} aria-hidden="true" /></Link>
+    </section>
   </div>;
 }

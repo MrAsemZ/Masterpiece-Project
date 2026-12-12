@@ -107,6 +107,11 @@ export const sampleSession = {
   impersonating: null,
 };
 
+export const sampleAdminSession = {
+  user: { id: 1, name: 'Admin User', email: 'admin@rasin.test', business_name: 'Rasin Admin', is_admin: true },
+  impersonating: null,
+};
+
 const period = { from: '2026-01-01', to: '2026-10-15' };
 const nextPayment = { due_on: '2027-01-15', amount_cents: 173900 };
 
@@ -210,11 +215,12 @@ export const emptyReviewQueue = {
 export const sampleReviewQueue = {
   ...emptyPage,
   total: 2,
-  counts: { pending: 2, low: 1, medium: 0, high: 1 },
+  ai_suggestions_enabled: false,
+  counts: { pending: 2, low: 0, medium: 1, high: 1 },
   updated_at: '2026-10-15T10:22:00Z',
   data: [
-    { transaction: pendingSoftware, suggestion: { id: 112, category: { id: 3, name: 'Software & subscriptions' }, confidence: 96, confidence_band: 'high', reason: 'Description indicates a recurring subscription.' } },
-    { transaction: pendingPrint, suggestion: { id: 113, category: { id: 52, name: 'Print proofs' }, confidence: 61, confidence_band: 'low', reason: 'Description mentions proof copies.' } },
+    { transaction: pendingSoftware, suggestion: { source: 'rule', id: 112, category: { id: 3, name: 'Software & subscriptions' }, confidence: 96, confidence_band: 'high', reason: 'Description indicates a recurring subscription.' } },
+    { transaction: pendingPrint, suggestion: { source: 'rule', id: 113, category: { id: 52, name: 'Print proofs' }, confidence: 61, confidence_band: 'medium', reason: 'Description mentions proof copies.' } },
   ],
 };
 
@@ -242,13 +248,13 @@ export const sampleTaxEstimate = {
   },
 };
 
-export const emptyAssistantHistory = { ...emptyPage, available: false };
+export const emptyAssistantHistory = { ...emptyPage, provider: 'demo', available: false };
 
 export const sampleAssistantHistory = {
-  ...emptyPage, available: true, total: 2,
+  ...emptyPage, provider: 'demo', available: true, total: 2,
   data: [
-    { id: 72, role: 'user', content: 'How much have I spent on software?', created_at: '2026-10-15T10:25:00Z', source: null },
-    { id: 73, role: 'assistant', content: 'Your approved software expenses total $8,000.00 for this period.', created_at: '2026-10-15T10:25:04Z', source: { ...period, approved_transaction_count: 19 } },
+    { id: 72, role: 'user', provider: null, content: 'How much have I spent on software?', created_at: '2026-10-15T10:25:00Z', source: null },
+    { id: 73, role: 'assistant', provider: 'demo', content: 'Your approved software expenses total $8,000.00 for this period.', created_at: '2026-10-15T10:25:04Z', source: { ...period, approved_transaction_count: 19 } },
   ],
 };
 
@@ -265,3 +271,20 @@ export const sampleBilling = {
     ],
   },
 };
+
+export const sampleTaxPayments = { data: sampleTaxEstimate.payments };
+export const sampleRules = { data: [] };
+export const sampleApprove = { success: true };
+export const sampleBulkApprove = { approved_transaction_ids: [pendingSoftware.id], skipped_transaction_ids: [] };
+export const sampleAssistantSend = { messages: sampleAssistantHistory.data };
+export const sampleBillingCheckout = { url: 'https://checkout.stripe.com/mock' };
+export const sampleBillingPortal = { url: 'https://billing.stripe.com/mock' };
+export const sampleBillingReceipt = { url: 'https://receipt.stripe.com/mock' };
+export const sampleProfileUpdate = { success: true };
+export const sampleDailyDigest = { enabled: false, timezone: 'America/New_York' };
+export const sampleSmsSecurity = { enabled: false };
+export const samplePasswordUpdate = { success: true };
+export const sampleBankConnections = { data: [] };
+export const samplePlaidLinkToken = { link_token: 'mock-link-token' };
+export const samplePlaidConnect = { success: true };
+export const sampleBankSync = { success: true };

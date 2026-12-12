@@ -25,6 +25,20 @@ class AuditObserver
         $this->logger->log('model.created', $model, [], $this->auditableAttributes($model->getAttributes()));
     }
 
+    // Bulk inserts do not fire Eloquent's created event.
+    // Use the same exclusions as a single creation before writing the audit rows together.
+    public function createdMany(iterable $models): void
+    {
+        $creations = [];
+        foreach ($models as $model) {
+            if (! AuditLogger::isAutomaticAuditSuppressed($model)) {
+                $creations[] = [$model, $this->auditableAttributes($model->getAttributes())];
+            }
+        }
+
+        $this->logger->logCreations($creations);
+    }
+
     public function updating(Model $model): void
     {
         if (AuditLogger::isAutomaticAuditSuppressed($model)) {
