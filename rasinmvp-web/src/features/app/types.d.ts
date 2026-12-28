@@ -65,6 +65,7 @@ export interface TaxPaymentsResponse { data: TaxPayment[]; }
 
 export interface Account {
   id: number;
+  parent_account_id: number | null;
   code: string;
   name: string;
   type: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
@@ -72,6 +73,8 @@ export interface Account {
   is_system: boolean;
   is_active: boolean;
   can_import: boolean;
+  can_manage: boolean;
+  origin: 'manual' | 'bank' | 'category' | 'starter';
 }
 
 export interface AccountResponse {

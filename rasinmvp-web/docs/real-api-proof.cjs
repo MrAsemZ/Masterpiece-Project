@@ -57,6 +57,7 @@ async function main() {
         record.assertions.push('Real registration 201; customer route /app and new-user checklist'); save();
         await shot('dashboard-new');
         await nav('Import');
+        await page.getByLabel('Statement account', { exact: true }).selectOption({ index: 1 });
         await page.getByLabel('Statement file').setInputFiles(csvPath);
         const firstImport = responseFor('POST', '/api/imports');
         await click(page.getByRole('button', { name: 'Upload and categorize', exact: true }));

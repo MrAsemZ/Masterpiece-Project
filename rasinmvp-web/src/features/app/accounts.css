@@ -1,0 +1,110 @@
+.account-books {
+  container: directory / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.account-books .page-title, .accounts-period, .accounts-period dl {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.customer-shell .account-books .page-title { flex-direction: row; padding-bottom: 0; border: 0; }
+.account-books .page-title > div { flex: 1 1 22em; }
+.account-books .page-title .button { min-height: 44px; }
+.accounts-period { justify-content: space-between; padding-block: 16px; border-block: 1.5px solid var(--text); }
+.accounts-period > div { flex: 1 1 350px; }
+.accounts-period p { font-size: 14px; }
+.accounts-period .muted { font-size: 13px; margin-top: 4px; }
+.accounts-period dl { margin: 0; }
+.accounts-period dt { font-size: 13px; color: var(--muted); }
+.accounts-period dd { margin: 0; font: 600 clamp(21px, 2.5cqi, 30px) var(--display); font-variant-numeric: tabular-nums; }
+.account-books .account-directory { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.account-books [data-group=asset] { --group-ink: var(--viz-blue); }
+.account-books [data-group=liability] { --group-ink: var(--viz-coral); }
+.account-books [data-group=equity] { --group-ink: var(--viz-violet); }
+.account-books [data-group=income] { --group-ink: var(--viz-teal); }
+.account-books [data-group=expense] { --group-ink: var(--primary); }
+.account-breakdown h2 { font: 600 24px/1.2 var(--display); letter-spacing: -.035em; margin-bottom: 12px; }
+.type-chart, .type-key { display: grid; gap: 8px; align-items: center; }
+.type-chart { grid-template-columns: minmax(0, 1fr); }
+.type-wheel { display: grid; place-items: center; width: min(100%, 170px); justify-self: center; }
+.type-wheel > * { grid-area: 1/1; }
+.type-wheel svg { display: block; width: 100%; fill: none; stroke-width: 14; transform: rotate(-90deg); }
+.type-wheel circle[data-highlighted="true"] { stroke-width: 21; }
+.type-wheel div { display: grid; justify-items: center; }
+.type-wheel strong { font: 600 clamp(23px, 5cqi, 36px)/1.1 var(--display); }
+.type-wheel span { color: var(--muted); font-size: 12px; }
+.type-key { gap: 2px; }
+.type-key button, .account-reset button {
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  min-height: 44px;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+}
+.type-key button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.type-key svg, .account-books .account-summary svg { color: var(--group-ink, var(--primary)); }
+.type-key button:hover, .account-reset button { background: var(--green-tint); }
+.type-key button[aria-pressed=true] { background: var(--green-tint); border-color: var(--group-ink, var(--primary)); font-weight: 650; }
+.account-reset { display: grid; justify-items: start; gap: 8px; }
+.account-books .account-register { grid-template-columns: minmax(0, 1fr); }
+.account-books .account-search input { font-size: 16px; min-height: 44px; }
+.account-books .account-summary { min-height: 44px; gap: 8px; }
+.account-books .account-summary::-webkit-details-marker { display: none; }
+.account-books .account-summary::before { display: none; }
+.account-books .account-summary > div { flex: 1 1 12em; }
+.account-books .account-summary > strong { font-variant-numeric: tabular-nums; }
+.account-books details:not([open]) .account-summary svg { transform: rotate(-90deg); }
+.account-books .support-account-row {
+  font-size: 14px;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 4px 12px;
+}
+.account-books .support-account-row > :last-child { grid-column: 2; text-align: left; font-weight: 600; }
+.account-books .support-account-row small { font-size: 13px; }
+@container directory (min-width: 300px) and (max-width: 699px) {
+  .type-chart { grid-template-columns: minmax(0, 1fr) minmax(165px, 1.35fr); }
+}
+@container directory (min-width: 480px) and (max-width: 699px) {
+  .type-chart { grid-template-columns: minmax(0, 1fr) minmax(330px, 2fr); }
+  .type-key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container directory (min-width: 700px) {
+  .account-books .account-directory { grid-template-columns: minmax(200px, 24%) minmax(0, 1fr); gap: 4cqi; }
+}
+@container directory (min-width: 480px) {
+  .account-books .support-account-row { grid-template-columns: 68px minmax(0, 1fr) minmax(0, 36%); gap: 12px; }
+  .account-books .support-account-row > :last-child { grid-column: auto; text-align: right; }
+}
+:root[data-motion="full"] .type-wheel circle { transition: stroke-width 160ms ease-out; }
+:root[data-motion="full"] .type-key button { transition: background-color 160ms ease-out, border-color 160ms ease-out; }
+
+.account-activity { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.account-amount { font-variant-numeric: tabular-nums; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.account-amount .button { min-height: 40px; }
+@container (min-width: 660px) { .account-amount { justify-content: flex-end; } }
+.account-books .support-account-list { margin-inline-start: 18px; border-inline-start: 1px solid var(--ledger-rule); }
+.account-tree { list-style: none; margin: 0; padding: 0; }
+.account-tree-identity { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.account-branch-toggle {
+  display: inline-grid; place-items: center; flex: 0 0 auto; min-width: 40px; min-height: 40px;
+  border: 1px solid var(--border-strong); border-radius: 5px; background: var(--card); color: var(--text); cursor: pointer;
+}
+.account-branch-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.account-parent-field { display: grid; gap: 6px; min-width: 0; }
+.account-books .support-account-row { position: relative; padding-inline-start: calc(18px + var(--account-depth, 0) * clamp(8px, 1.3cqi, 16px)); }
+.account-books .support-account-row::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 14px; border-top: 1px solid var(--ledger-rule); }
+.account-books .support-account-row > span:first-child { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.support-form details summary { cursor: pointer; padding: 10px 0; }
+.account-books .account-summary { cursor: pointer; }

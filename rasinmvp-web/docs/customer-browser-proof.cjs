@@ -96,6 +96,7 @@ async function main() {
       await page.getByRole('heading', { name: 'Getting started' }).waitFor();
       await shot('dashboard-new');
       await nav('Import');
+      await page.getByLabel('Statement account', { exact: true }).selectOption({ index: 1 });
       await page.getByLabel('Statement file').setInputFiles({ name: 'demo.csv', mimeType: 'text/csv', buffer: Buffer.from('date,description,amount\n2026-10-14,Layout app monthly subscription,-24.99\n') });
       await click(page.getByRole('button', { name: 'Upload and categorize' }));
       await page.getByRole('heading', { name: 'Categorizing your transactions…' }).waitFor();
