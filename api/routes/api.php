@@ -57,6 +57,9 @@ Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): v
     Route::post('/bank-connections/plaid', [PlaidConnectionController::class, 'store']);
     Route::post('/bank-connections/{connection}/sync', [PlaidConnectionController::class, 'sync'])->whereNumber('connection');
     Route::get('/accounts', [AccountController::class, 'index']);
+    Route::post('/accounts', [AccountController::class, 'store']);
+    Route::patch('/accounts/{account}', [AccountController::class, 'update'])->whereNumber('account');
+    Route::patch('/accounts/{account}/parent', [AccountController::class, 'move'])->whereNumber('account');
     Route::post('/imports', [ImportController::class, 'store']);
     Route::get('/imports/{batch}', [ImportController::class, 'show'])->whereNumber('batch');
     Route::get('/review-queue', [ReviewQueueController::class, 'index']);

@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 class CustomCategoryCreator
 {
+    public function __construct(private AccountHierarchy $hierarchy) {}
+
     public function create(
         User $owner,
         string $name,
@@ -16,6 +18,7 @@ class CustomCategoryCreator
         string $createdBy = 'user',
         ?int $deductiblePercentage = null,
         bool $isReviewed = true,
+        ?int $parentAccountId = null,
     ): Category {
         if (! in_array($kind, ['income', 'expense', 'excluded'], true)) {
             throw ValidationException::withMessages(['kind' => 'The selected category kind is invalid.']);
@@ -25,8 +28,9 @@ class CustomCategoryCreator
             throw ValidationException::withMessages(['created_by' => 'Custom categories must be created by a user or AI.']);
         }
 
-        return DB::transaction(function () use ($owner, $name, $kind, $createdBy, $deductiblePercentage, $isReviewed): Category {
+        return DB::transaction(function () use ($owner, $name, $kind, $createdBy, $deductiblePercentage, $isReviewed, $parentAccountId): Category {
             $lockedOwner = User::query()->whereKey($owner->getKey())->lockForUpdate()->firstOrFail();
+            $this->hierarchy->validateParent($lockedOwner, $kind, $parentAccountId);
             $deductiblePercentage = $createdBy === 'ai' || $kind === 'excluded' || ! $isReviewed
                 ? 0
                 : ($deductiblePercentage ?? ($kind === 'expense' ? 100 : 0));
@@ -43,6 +47,9 @@ class CustomCategoryCreator
                 'created_by' => $createdBy,
                 'is_reviewed' => $createdBy !== 'ai' && $isReviewed,
             ]);
+            if ($parentAccountId !== null) {
+                $category->accounts()->sole()->update(['parent_account_id' => $parentAccountId]);
+            }
 
             return $category;
         });

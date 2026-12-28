@@ -3,12 +3,37 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\AccountParentRequest;
+use App\Http\Requests\Api\ManualAccountRequest;
 use App\Http\Resources\Api\AccountResource;
+use App\Services\AccountHierarchy;
+use App\Services\ManualAccounts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AccountController extends Controller
 {
+    public function store(ManualAccountRequest $request, ManualAccounts $accounts): JsonResponse
+    {
+        $account = $accounts->create($request->user(), $request->validated());
+
+        return response()->json(['account' => AccountResource::make($account)], 201);
+    }
+
+    public function update(ManualAccountRequest $request, int $account, ManualAccounts $accounts): JsonResponse
+    {
+        $record = $accounts->update($request->user(), $account, $request->validated());
+
+        return response()->json(['account' => AccountResource::make($record)]);
+    }
+
+    public function move(AccountParentRequest $request, int $account, AccountHierarchy $hierarchy): JsonResponse
+    {
+        $record = $hierarchy->move($request->user(), $account, $request->parentId());
+
+        return response()->json(['account' => AccountResource::make($record)]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate(['importable' => ['sometimes', 'in:true,false,1,0']]);

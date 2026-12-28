@@ -21,8 +21,13 @@ class CategoryController extends Controller
 
     public function store(Request $request, CustomCategoryCreator $creator): JsonResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:255'], 'kind' => ['required', 'in:income,expense,excluded']]);
-        $category = $creator->create($request->user(), $data['name'], $data['kind'], isReviewed: false);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'kind' => ['required', 'in:income,expense,excluded'],
+            'parent_account_id' => ['sometimes', 'nullable', 'integer', 'min:1', 'prohibited_if:kind,excluded'],
+        ]);
+        $category = $creator->create($request->user(), $data['name'], $data['kind'], isReviewed: false,
+            parentAccountId: isset($data['parent_account_id']) ? (int) $data['parent_account_id'] : null);
 
         return response()->json(['category' => CategoryResource::make($category)], 201);
     }
