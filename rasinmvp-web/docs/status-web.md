@@ -1,5 +1,29 @@
 # Rasin frontend status
 
+## Landing page verification and repair
+
+The baseline browser showed a blank page because the product tour referenced an undefined amount. The revised page pairs the original Rasin ledger photograph and typography with a working sample review. The public reference informed the editorial story, the ledger presentation, and the section explaining how AI suggestions and accounting calculations work. [Design reference](https://ai-rasin.com/)
+
+- The sample shows its reason and confidence, supports keyboard category selection, and reveals a balanced entry after approval. The selected category and approval carry into the interactive product tour. Reset restores the original sample. The monthly chart shows exact sample amounts.
+- The copy keeps the supported bank and CSV imports, configurable approvals, double-entry records, monthly profit, the opt-in 2026 federal estimate, and the published $19.99 USD monthly price. The public pages and account entry routes were exercised. Billing still uses the existing workspace flow.
+- The audit removed claims about complete self-service exports, permanent access after cancellation, automatic reconciliation, guaranteed accountant acceptance, broad encryption and data-sharing guarantees, and launch discounts. The existing code supports an encrypted Plaid connection token and flags certain bank changes for review. Retention and data requests refer to the existing draft and Contact page. Live billing and company-wide privacy or retention policies were outside this verification.
+
+| Check | Executed result |
+| --- | --- |
+| Layout | Light and dark rendered at 360, 390, 768, 1024, 1440 and 1920 px. Header groups and top-level sections had no overlap, and the page had no horizontal overflow. The smallest measured contrast ratio among the sampled text colors was 6.03:1. |
+| Interaction | All five section links, keyboard FAQ, sample approval, equal $24.99 debit and credit, reset, and product tour passed at all six widths. Escape returned focus to the menu toggle at the three mobile and tablet widths. Reduced Motion disabled the sampled landing transitions. |
+| Routes | All four Get started links, Sign in and Forgot password opened at 390 and 1440 px. The reset route, legacy login redirect, and the five footer pages opened. |
+| Build and lint | Build ended with `✓ built in 605ms`. Lint exited 0 without diagnostics. The post-fix browser run recorded no unexpected warnings or errors. |
+
+The browser evidence includes before and after images, full-page views, and the sample journal and monthly report. Temporary browser tabs were closed. The owner’s local servers were reused.
+
+- [Landing.jsx](../src/features/public/Landing.jsx) contains the product story, pricing, FAQ and shared demo state.
+- [LandingDemo.jsx](../src/features/public/LandingDemo.jsx) renders the sample review, journal and product previews.
+- [landingSample.js](../src/features/public/landingSample.js) defines the sample purchase and categories.
+- [PublicSite.jsx](../src/features/public/PublicSite.jsx) handles section navigation and mobile menu focus.
+- [public.css](../src/features/public/public.css) defines the public layouts and responsive controls.
+- [DESIGN.md](../DESIGN.md) records the approved sample interaction and exact-value chart guidance.
+
 ## Phase 4 · Account access and password recovery
 
 A suspended customer could reach the logout route, but the browser’s preceding CSRF-cookie refresh returned 403. The refresh now works for an existing suspended session. Protected data stays blocked with `403 account_suspended`, and the account screen offers **Log out** and **Contact support**.

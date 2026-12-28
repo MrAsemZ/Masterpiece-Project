@@ -1,34 +1,34 @@
-# Admin dashboard visual system
+# Rasin visual system
 
 ## Customer app
 
-The customer shell uses the same ledger palette, ruled surfaces, tabular money and double-underlined totals. Review Queue is the primary working screen: transaction, suggestion/confidence, then explicit category and approval controls. Keep actions as text buttons. On phones, stack review cards and put Profile, Help and Log out in a separate quiet navigation row. Keep Chart of Accounts in the main navigation.
+The customer shell uses the same ledger palette, ruled surfaces, tabular money and double-underlined totals. Review Queue is the primary working screen: transaction, suggestion/confidence, then explicit category and approval controls. Keep actions as text buttons. On phones, put the purchase first and open the pending list in a dialog. Keep Chart of Accounts in the main navigation. Group Profile, Help and Log out separately.
 
 Keep Appearance beside the profile avatar in the workspace header. Give the current page a visible selection and the current-page accessibility state in both menus. In Chart of Accounts, nest accounts within their type and show expandable branches with the search match’s ancestors. The amount beside each account shows its own posted balance.
 
 Label fixtures as Sample data at each endpoint-backed section. Display API cents as dollars; do not derive monetary totals or tax. Empty dashboards guide customers through connecting a bank or uploading a CSV, reviewing transactions, and viewing an estimate. In impersonation, keep navigation available and disable customer action buttons with the shared read-only reason; Exit remains available in the banner. Customer dialogs use Radix for Escape and focus return. New customer styles are scoped to their screen or shell.
 
-Bank connections is the primary entry to import transactions. Keep CSV one link away. Distinguish linking, waiting for a sync, connected, and reconnect states with text. Show the last successful sync time and explain that new activity depends on the bank feed. The connection screen uses the current ledger colors so the onboarding flow can inform the shared light and dark theme work later.
+Bank connections is the primary entry to import transactions. Keep CSV one link away. Distinguish linking, waiting for a sync, connected, and reconnect states with text. Show the last successful sync time and explain that new activity depends on the bank feed. The connection screen uses the current ledger colors in both themes.
+
+Use one Rules page for category suggestions and auto-approval. In the shared editor, show the fields for the action the customer chooses. Each saved rule states its conditions, its action, and whether it is enabled or paused. Auto-approval rules start paused and pause again after edits. Repeat the conditions before the customer enables a rule. Keep Pause beside the enabled status and show rule-approved purchases in Transactions. Keep possible duplicates and bank corrections available for manual review.
 
 Light, Dark, and System are browser preferences shared by sign-in, customer navigation, and admin settings. Use the same ledger rules and typography in both palettes. Dark surfaces use evergreen neutrals with a lighter primary action, while amber still signals attention. Profile shows independent daily email and SMS sign-in sections. Keep provider availability visible, show only a masked phone after enrollment, and focus the code input when sign-in moves to verification.
 
 - **Color:** preserve the Rasin tokens in `src/index.css`: warm off-white canvas, white surfaces, dark evergreen primary, and amber reserved for items that need attention. Text and control contrast must meet WCAG AA; never communicate state by color alone.
-- **Type:** existing system sans stack with Inter as an optional local face. The app does not ship or fetch Inter. Scale: 12px metadata, 14px body/table, 16px section heading, 20px page subheading, 28px page title, 32px KPI. Use tabular numerals throughout.
-- **Spacing:** 4px base scale: 4, 8, 12, 16, 20, 24, 32, 40, 48px. Use 24px page gutters on desktop, 16px on phones; 16px card padding; 12px table rows (compact: 8px).
-- **Shape and elevation:** 8px standard radius, 6px controls, pill badges. Cards use a quiet 1px border and a soft `0 1px 2px rgb(0 0 0 / 5%)` shadow; dialogs use a larger, stronger shadow. Avoid heavy outlines and gradients.
+- Display headings use Georgia with serif fallbacks. Workspace page titles scale from 32 to 48 px. Use 22–28 px for section headings and 14–16 px for table and body text. Use tabular figures throughout. Inter remains an optional local face on the system sans stack.
+- Follow the 4 px grid, with 16 px phone gutters and 24–32 px desktop gutters. Admin tables use 12 px vertical cell padding in comfortable mode and 8 px in compact mode.
+- Use a 5 px radius for working cards, 6 px for controls and 8 px for dialogs. A continuous statement has square corners. Reserve the strongest shadows for menus and dialogs.
 - **Badges:** small, rounded, readable text; status includes an icon and its label. Green means active/success, amber means needs attention, red means suspended/error, neutral means informational or sample data. Keep text/icons meaningful in grayscale.
 - **Tables:** comfortable density by default; compact is a user preference persisted in localStorage. Clear sortable controls only for complete in-memory datasets. Paginated/server-filtered columns state “Sorting: waiting for API”. On phones, rows become labeled stacked cards without page-level horizontal scrolling.
 - **Icons:** Lucide, normally 16–18px, consistent stroke. Icon-only controls require an accessible name and tooltip/title.
-- **Motion:** functional transitions only, 150–200ms; skeleton shimmer is subtle. Honor `prefers-reduced-motion` by removing nonessential transitions and animation.
+- Use 150–200 ms transitions in workspaces. Reserve the longer ink stroke and paper reveal for the public home page.
 - **Focus and dialogs:** visible evergreen focus ring, keyboard-operable controls, Radix dialogs for Escape handling and focus return. Toasts announce through a live region.
 
-## Wave 1 direction
+## Studio Ledger
 
 **Personality:** Calm, precise, warm.
 
-Use the existing sans stack. Set titles at 28px on desktop and 24px on phones, section headings at 16px, body and table text at 14px, metadata at 12px, and KPIs at 32px (28px on phones). Use tabular numerals throughout and align comparable values.
-
-Use a 4px spacing scale, 24px desktop gutters, 16px phone gutters, and 16px card padding. Use 8px card and dialog corners, 6px controls, and pill badges. Keep comfortable table rows at 12px vertical padding and compact rows at 8px. Wrap long labels and keep copy controls beside their values.
+Wrap long labels and keep copy controls beside their values.
 
 Keep the warm off-white Rasin canvas and white working surfaces. Use a subtle ledger-paper tone on page headers, hairline ruled dividers, and an accounting double underline beneath totals. Give cards quiet borders and a subtle shadow. Reserve stronger elevation for menus and dialogs. Use evergreen for navigation, focus and primary controls, amber for items that need attention, red for errors and suspension, and neutral tones for sample data and closed accounts. Meet WCAG AA and pair state colors with text and icons.
 
@@ -36,7 +36,7 @@ Keep the desktop sidebar fixed with a clear active item. Put settings in the sam
 
 Use 150–200ms transitions for state changes. Honor reduced motion with static skeletons and no decorative animation.
 
-Signature touches:
+### Signature touches
 
 1. A small evergreen ledger mark beside the Rasin wordmark in both shells.
 2. KPI cards with tabular values and compact trend chips or sparklines on sample cards. Real counts show only real values. Give mocked metrics separate cards with a neutral Sample data label beside each value. Keep sample trends and sparklines off real values.
@@ -49,6 +49,20 @@ The public landing page pairs an evergreen clothbound ledger photograph with a w
 
 Use the API’s signed monthly figures around a shared zero baseline. Keep exact values accessible in a table. Account distribution uses counts by type. Selecting a type filters the account directory. Empty, unavailable and demo responses must remain distinguishable from business results.
 
-Appearance stores theme, table density and higher contrast on this device. At phone and tablet widths, customer navigation opens from the workspace header. Authenticated forms, chart labels and confirmation controls must remain usable at every density.
+Appearance stores theme, motion, table density and higher contrast on this device. At phone and tablet widths, customer navigation opens from the workspace header. Authenticated forms, chart labels and confirmation controls must remain usable at every density.
 
 Contact opens a draft in the visitor’s email app when the frontend build has a public `VITE_CONTACT_EMAIL`. With that setting empty, visitors can copy their message. Privacy and Terms use excerpts from the existing drafts pending publication approval.
+
+## Interaction and charts
+
+The public sample uses the Layout App purchase. Show the original suggestion and its reason beside the selected category. After approval, show the debit and credit in separate columns with equal totals. The product tour uses the same selection and approval state. Its monthly chart uses fixed sample values and exposes each exact amount in the chart control. These interactions run locally. Keep the plan price and a direct route to sign-up or the current workspace visible.
+
+Motion defaults to System. The browser follows the current device setting, including changes while a page is open. Full and Reduced are explicit overrides. Apply the resolved value to the root before React mounts. Reduced removes animations and smooth scrolling. Full limits skeleton shimmer to two cycles. Feedback, focus and final numbers are available independently of animation timing.
+
+Use the light and dark chart colors in `src/studio.css`. Gains rise in teal. Losses use coral hatching below zero. Show a marker for zero and label unavailable data separately. Use blue for information and violet for assistance. On a monthly chart, pointer or arrow keys preview values, activation pins a month and Escape clears it. History respects the UTC statement bounds. Keep an exact-value table available.
+
+On desktop the monthly figures table and admin tables use 12/8 px vertical cell padding, recent activity uses 14/7 px and transaction history uses 16/7 px for comfortable/compact. The transaction rows accommodate the merchant-rule control. Preserve the mobile layout and the full amount at either density.
+
+Review keeps the active purchase and draft choice stable through late suggestions. A high confidence score never approves a transaction on its own. One bulk action counts eligible high-confidence suggestions across the current Review filters and shows the selected rows before posting. During submission, lock duplicate actions. Announce the receipt only after confirmation, move focus to the next purchase or cleared queue, and keep a failed read retry separate from the write. Keep the assistant's provider and limitations beside the draft. Example prompts remain editable until Send.
+
+The admin approval chart uses the API percentage and counts. Users can expand the model and confidence rows to read the underlying counts. Display no percentage when there have been no approvals.
