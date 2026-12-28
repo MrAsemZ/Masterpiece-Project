@@ -1,11 +1,26 @@
 # Rasin frontend status
 
+## Phase 3 · Approved purchase walkthrough
+
+At 390, 768 and 1440 px, a temporary Edge browser displayed data from the real Laravel routes running in a separate command-line process with SQLite in memory. Browser API requests were routed to that process. The existing API and saved MySQL databases were never used. The fixture included one service deposit, an April 8, 2026 gas purchase for $43.27, a pending item from 2025, and one recorded payment for each year.
+
+| Check | API evidence | Rendered result |
+| --- | --- | --- |
+| Transactions | Approval returned 200. `GET /api/transactions` returned the approved row. | April 8, 2026, −$43.27, Approved, and F-150 Fuel fixture. |
+| Account activity | `GET /api/chart-of-accounts` and the date-scoped `GET /api/transactions?ledger_account_id=22&to=2026-12-28&from=2026-01-01` returned 200. The purchase had one journal entry with a 4,327-cent debit to the child expense account and a matching credit to Business Checking. Neither parent received a posting. | The child showed a $43.27 balance. Clicking it showed the same approved purchase as the only result and reload preserved the row. |
+| Dashboard | `GET /api/dashboard` returned 200. Synthetic revenue stayed at 1,000,000 cents, expenses rose by 4,327 cents and profit fell to 995,673 cents. | Expenses showed $43.27, net profit showed $9,956.73, and Recent transactions showed the purchase. |
+| Tax Estimate | The isolated 2026 scenario returned 409 before approval. The browser’s opt-in request to `GET /api/tax-estimate?year=2026&scenario=single_business_2026` returned 200 after approval. | One in-period pending item disabled the preview. The 2025 pending item did not block it after approval. The preview showed $43.27 of deductible expenses under the fixture’s reviewed category setting and counted the $100.00 recorded for 2026. Selecting 2025 explained that there was no estimate and showed its separate $12.00 payment. |
+
+All 30 browser assertions passed. The proof contains 57 browser requests and 21 screenshots. Read verification added no journal entries, audit events or tax payments. Those checks prove behavior with the isolated fixture. They do not establish that the saved workspace’s books reconcile.
+
+Build finished with `✓ built in 628ms`. Lint exited 0 without diagnostics. The temporary Edge instance and all three Laravel fixture processes were closed. No application code changed.
+
 ## Phase 3 · Transaction history pagination
 
 - Transaction history keeps the last page visible while the next page loads. If the request fails, the pager identifies both the requested and displayed pages. Retry moves focus to the results and requests the failed page again.
 - Applying dates or a category keeps the filter panel open and preserves focus. The URL restores the form on Back or reload. Searching shows a loading state while the new results are fetched.
 - Pointer and keyboard checks in Edge passed at 390, 768 and 1440 px with synthetic API responses. At each width, `GET /api/transactions?page=2` returned 503 followed by 200 on retry. The checks also covered scroll position during loading, date, search, sort, category, and the posted-account filter. Build finished with `✓ built in 823ms`. Lint exited 0 without diagnostics.
-- This verifies the pagination part of Phase 3. The live purchase-to-account, Dashboard and Tax Estimate walkthrough remains unverified. The disposable browsers were closed and the existing servers were reused.
+- This verifies the pagination part of Phase 3. The disposable browsers were closed and the existing servers were reused.
 
 ## Workspace fixes and account hierarchy
 
