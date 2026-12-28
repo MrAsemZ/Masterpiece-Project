@@ -36,6 +36,17 @@ class SuspendedUserTest extends TestCase
         ])->assertForbidden()->assertJsonPath('message', 'This account is closed.');
     }
 
+    public function test_suspended_customer_can_refresh_csrf_and_log_out(): void
+    {
+        $user = User::factory()->create(['suspended_at' => now()]);
+        $this->actingAs($user, 'web')->withHeader('Origin', 'http://localhost:5173');
+
+        $this->getJson('/api/user')->assertForbidden()->assertJsonPath('code', 'account_suspended');
+        $this->getJson('/sanctum/csrf-cookie')->assertNoContent()->assertCookie('XSRF-TOKEN');
+        $this->postJson('/logout')->assertNoContent();
+        $this->assertGuest('web');
+    }
+
     public function test_closed_user_existing_session_is_blocked_on_next_request(): void
     {
         $user = User::factory()->create(['password' => 'password-12345']);

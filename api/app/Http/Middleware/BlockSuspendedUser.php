@@ -37,13 +37,23 @@ class BlockSuspendedUser
             }
         }
 
-        abort_if($request->user()?->anonymized_at !== null, 403, 'This account is closed.');
-
-        if ($request->routeIs('logout')) {
+        if ($request->isMethod('DELETE') && $request->is('api/admin/impersonate')
+            && $request->hasSession() && $request->session()->has('admin_impersonator_id')) {
             return $next($request);
         }
 
-        abort_if($request->user()?->suspended_at !== null, 403, 'This account is suspended.');
+        abort_if($request->user()?->anonymized_at !== null, 403, 'This account is closed.');
+
+        if ($request->routeIs('logout', 'sanctum.csrf-cookie')) {
+            return $next($request);
+        }
+
+        if ($request->user()?->suspended_at !== null) {
+            return response()->json([
+                'message' => 'This account is suspended.',
+                'code' => 'account_suspended',
+            ], 403);
+        }
 
         return $next($request);
     }

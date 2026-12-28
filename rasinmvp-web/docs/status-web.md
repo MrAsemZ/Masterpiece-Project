@@ -1,5 +1,17 @@
 # Rasin frontend status
 
+## Phase 4 · Account access and password recovery
+
+A suspended customer could reach the logout route, but the browser’s preceding CSRF-cookie refresh returned 403. The refresh now works for an existing suspended session. Protected data stays blocked with `403 account_suspended`, and the account screen offers **Log out** and **Contact support**.
+
+| Check | Executed evidence |
+| --- | --- |
+| Registration and sign-in | Pointer and keyboard runs at 390, 768 and 1440 px used real Laravel routes and disposable cookie sessions. Registration returned 201 and opened the workspace. Duplicate registration returned 422 and focused Email. Normal logout returned 204, and the app returned to sign-in after expiry. |
+| Password recovery | Laravel rendered the recovery email in its in-memory mail transport for the known test recipient. The encoded URL preserved an address with a plus sign. The unknown address produced no message. A fresh reset returned 200, reuse and expiry returned 422, and only the new password signed in after reset. The browser also displayed the recovery acknowledgment. |
+| Suspended access | At all three widths, `GET /api/user` returned 403 and the suspended screen appeared. The logout flow then returned 204 for both the CSRF-cookie refresh and logout. Subsequent protected reads returned 401 and a new login was still refused. |
+
+The focused Laravel tests passed with 5 tests and 22 assertions on isolated SQLite. The browser passed 24 assertions across all three widths. Build finished with `✓ built in 580ms`. Lint exited 0 with four warnings in the untouched public landing page. The browser and all fixture processes were closed. No saved database was used. Production mail delivery and the full MySQL suite remain unverified.
+
 ## Phase 3 · Approved purchase walkthrough
 
 At 390, 768 and 1440 px, a temporary Edge browser displayed data from the real Laravel routes running in a separate command-line process with SQLite in memory. Browser API requests were routed to that process. The existing API and saved MySQL databases were never used. The fixture included one service deposit, an April 8, 2026 gas purchase for $43.27, a pending item from 2025, and one recorded payment for each year.
