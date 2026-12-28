@@ -1,5 +1,12 @@
 # Rasin frontend status
 
+## Phase 3 · Transaction history pagination
+
+- Transaction history keeps the last page visible while the next page loads. If the request fails, the pager identifies both the requested and displayed pages. Retry moves focus to the results and requests the failed page again.
+- Applying dates or a category keeps the filter panel open and preserves focus. The URL restores the form on Back or reload. Searching shows a loading state while the new results are fetched.
+- Pointer and keyboard checks in Edge passed at 390, 768 and 1440 px with synthetic API responses. At each width, `GET /api/transactions?page=2` returned 503 followed by 200 on retry. The checks also covered scroll position during loading, date, search, sort, category, and the posted-account filter. Build finished with `✓ built in 823ms`. Lint exited 0 without diagnostics.
+- This verifies the pagination part of Phase 3. The live purchase-to-account, Dashboard and Tax Estimate walkthrough remains unverified. The disposable browsers were closed and the existing servers were reused.
+
 ## Workspace fixes and account hierarchy
 
 Chart of Accounts can create top-level accounts or subaccounts. Choose a type and an optional parent when adding an account, or use **Parent** on an existing row. The chart keeps children within their account type, opens ancestor branches when searching, and shows each account’s own balance. The API validates ownership, account type, active parents, and cycles. Equity accounts use the existing manual-account flow, and Income and Expenses use the existing category flow.
@@ -8,7 +15,7 @@ Import requires an explicit statement account. Add a bank or card directly from 
 
 - Build finished with `✓ built in 1.18s`. Lint exited 0 without diagnostics, and PHP syntax checks passed. An isolated SQLite upgrade preserved an existing posting and chart figures. The API fixture nested Vehicle Expenses, Fuel, and Ford F-150 Fuel, rejected self, circular, wrong-type, and foreign parent assignments, and moved the truck account to the top level without changing totals. Import saved a CSV under the newly created card.
 - Real pointer and keyboard checks at 390, 768 and 1440 px used saved responses from the isolated API. They covered header controls and focus return, active navigation, explicit CSV account selection, searchable Help, parent selection, keyboard expansion, moving to the top level, and read-only impersonation. The Edge browsers and contexts were closed. [Requests and screenshots](C:/Users/Orange/AppData/Local/Temp/rasin-workspace-fixes-NDnhUi/results.json)
-- The additive migration was verified in memory. The saved MySQL workspace has yet to apply it. No dev server or worker was started for this verification.
+- The additive migration was verified in memory and later applied by itself to the local MySQL workspace. No dev server or worker was started for the hierarchy verification.
 
 ### Files changed for the workspace and hierarchy
 
@@ -209,3 +216,49 @@ The supplied `types.ts` and `mocks.ts` are unchanged. No shared admin screen imp
 Port 5173 was held by existing `node.exe` PID 21332. The attempted Vite start exited with `Port 5173 is already in use`; no alternate port was used. The user explicitly authorized reuse after the served CustomerLayout source was confirmed to belong to this checkout. That pre-existing server was not started or stopped by this task.
 
 All Edge browser instances started by the launch check and test harness were closed. All test harness/build/lint processes exited. No owned dev server, watcher, browser or harness remains running.
+## Bank sync and transaction visibility · Phase 1A
+
+Bank connections now display their saved linked account names. Customers can open the ordinary transaction history for a connection while a check is in progress, and the existing correction link still opens only the transactions that need attention. The new `bank_connection_id` filter validates connection ownership and includes activity from each account on that connection.
+
+The sync button shows “Checking for new transactions…” while the page checks the connection. A new successful sync timestamp, a reconnect status, a rejected request and an unfinished check have separate messages. The last successful sync time remains visible. A successful timestamp refreshes the Review Queue, its badge, and the affected customer views. A timeout does not claim zero new transactions or a worker failure.
+
+**Verification**
+
+- Production build passed with `✓ built in 519ms`. Lint passed with `> oxlint` and no diagnostics.
+- PHP syntax checks passed for all changed PHP files. The isolated Laravel proof passed with `PASS SQLite memory: simulated bank import, linked names, bank filter across accounts, pagination, corrections and owner isolation.` It used the real Laravel read routes and simulated Plaid responses. The full persistent MySQL PHPUnit suite was not run.
+- `rtk proxy node docs/bank-browser-proof.cjs` exited 0. Final result: `PASS 1440: Link, bank names, sync progress and failure, bank activity, reconnect, CSV fallback, read-only and layout.` The same checks passed at 390 and 768 px. The proof also checks review badge refresh, opening history during a check, and the timeout without treating it as success. [Browser results](C:/Users/Orange/AppData/Local/Temp/rasin-bank-proof-EmKgyM/results.json) · [Phone sync](C:/Users/Orange/AppData/Local/Temp/rasin-bank-proof-EmKgyM/390-checking.png) · [Desktop bank history](C:/Users/Orange/AppData/Local/Temp/rasin-bank-proof-EmKgyM/1440-bank-activity.png)
+- Live Plaid activity in the owner’s workspace is unverified. No real sync or database test ran against the saved workspace. The test browsers closed, and the commands exited. The existing listeners on 5173 and 8000 were left in place.
+
+**Manual check** — Open Bank connections, click **Sync transactions**, then click **View transactions** while it checks. Look for the bank filter and existing rows. After the check, click **Refresh transactions** if you stayed on the history page. A connection that has no saved account names displays **Linked bank**. Institution names, nicknames, and exact per-run import counts need the Phase 1B API and storage decision.
+
+**Changed files**
+
+- `src/features/app/BankConnectionsPage.jsx` shows progress and outcomes by bank and adds a bank history link.
+- `src/features/app/bank-connections.css` styles the history link and wraps linked account labels.
+- `src/features/app/bankConnectionLabel.js` shares the label and fallback with Transactions.
+- `src/features/app/TransactionsPage.jsx` shows the bank filter, bank-specific empty state and refresh action.
+- `docs/bank-browser-proof.cjs` verifies progress, history, completion, error, and timeout in the built app.
+- `../api/app/Models/PlaidConnection.php` relates connections to their linked accounts.
+- `../api/app/Http/Controllers/Api/PlaidConnectionController.php` returns linked account names scoped to the customer.
+- `../api/app/Http/Requests/Api/TransactionIndexRequest.php` validates the bank history filter.
+- `../api/app/Services/CustomerTransactions.php` applies the filter to customer-owned connections.
+- `../api/tests/Feature/PlaidSandboxTest.php` covers the new list field, bank history, pagination and customer isolation.
+- `../docs/user-app-endpoints.md` records the API changes.
+- `docs/status-web.md` records this pass. The build regenerated `dist/`.
+
+## Rasin AI label, merchant-rule form and bank layout
+
+- `src/features/app/suggestions.js` labels queued suggestions “Waiting for Rasin AI.”
+- `src/features/app/CreateMerchantRule.jsx` accepts a merchant name and category, validates the selection, and saves through the existing `POST /api/rules` route.
+- `src/features/app/TransactionsPage.jsx` puts the rule form above transaction filters. The existing per-row rule action remains available.
+- `src/features/app/history.css` gives the rule confirmation room below the button.
+- `src/features/app/BankConnectionsPage.jsx` separates the bank details from the correction link and action row.
+- `src/features/app/bank-connections.css` gives actions the full row and stacks bank details based on the card’s width.
+- `src/features/app/funding.css` removes the redundant bank row breakpoint so the card controls its own layout.
+- `docs/bank-browser-proof.cjs` verifies the queued label, merchant-rule save and duplicate handling, read-only controls, and long bank names.
+- `docs/status-web.md` records this pass. The build regenerated `dist/`.
+
+Build exited 0 with `✓ built in 543ms`. Lint exited 0 with `> oxlint` and no diagnostics. Intercepted browser checks passed at 390, 768 and 1440 px. The merchant rule passed at 390 and 1440 px, including the existing API’s duplicate error, dismissal, and focus return. Long bank names and actions fit at 390, 768, 1180 and 1440 px in light and dark. All owned Edge processes closed. The proof used fixture responses and ran without the live database. [Browser results](C:/Users/Orange/AppData/Local/Temp/rasin-bank-proof-QI1NYn/results.json) · [Bank layout](C:/Users/Orange/AppData/Local/Temp/rasin-bank-proof-QI1NYn/1180-long-bank-dark.png)
+
+Manual check. In **Transactions**, open **Create merchant rule**, enter a merchant such as a recurring software vendor, and select a category. The rule suggests that category on future matching imports. Category confidence and recurring transaction conditions for auto-approval remain a separate posting policy decision. The current app requires approval for each transaction.
+
