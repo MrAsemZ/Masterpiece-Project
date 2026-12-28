@@ -11,9 +11,9 @@ The baseline browser showed a blank page because the product tour referenced an 
 | Check | Executed result |
 | --- | --- |
 | Layout | Light and dark rendered at 360, 390, 768, 1024, 1440 and 1920 px. Header groups and top-level sections had no overlap, and the page had no horizontal overflow. The smallest measured contrast ratio among the sampled text colors was 6.03:1. |
-| Interaction | All five section links, keyboard FAQ, sample approval, equal $24.99 debit and credit, reset, and product tour passed at all six widths. Escape returned focus to the menu toggle at the three mobile and tablet widths. Reduced Motion disabled the sampled landing transitions. |
+| Interaction | All five section links, keyboard FAQ, sample approval, equal $24.99 debit and credit, reset, and product tour passed at all six widths. The sample journal kept Account, Debit and Credit visible in both the review and tour, with no horizontal overflow. Escape returned focus to the menu toggle at the three mobile and tablet widths. Reduced Motion disabled the sampled landing transitions. |
 | Routes | All four Get started links, Sign in and Forgot password opened at 390 and 1440 px. The reset route, legacy login redirect, and the five footer pages opened. |
-| Build and lint | Build ended with `✓ built in 605ms`. Lint exited 0 without diagnostics. The post-fix browser run recorded no unexpected warnings or errors. |
+| Build and lint | Build ended with `✓ built in 648ms`. Lint exited 0 without diagnostics. The post-fix browser run recorded no unexpected warnings or errors. |
 
 The browser evidence includes before and after images, full-page views, and the sample journal and monthly report. Temporary browser tabs were closed. The owner’s local servers were reused.
 
