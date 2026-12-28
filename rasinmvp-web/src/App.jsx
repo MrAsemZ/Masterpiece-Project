@@ -45,6 +45,11 @@ function HomeRedirect() {
   return <Navigate to={auth ? auth.user.is_admin && !auth.impersonating ? '/admin' : '/app' : '/login'} replace />;
 }
 
+function CustomerPageAlias({ pathname }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname, search, hash }} replace />;
+}
+
 export default function App() {
   return <><SiteTitle /><Suspense fallback={<LoadingTable />}><Routes>
     <Route path="/login" element={<LoginPage />} />
@@ -60,12 +65,12 @@ export default function App() {
         <Route path="review" element={<ReviewPage />} />
         <Route path="transactions" element={<TransactionsPage />} />
         <Route path="tax" element={<TaxPage />} />
-        <Route path="tax-estimate" element={<TaxPage />} />
+        <Route path="tax-estimate" element={<CustomerPageAlias pathname="/app/tax" />} />
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="help" element={<HelpPage />} />
         <Route path="accounts" element={<AccountsPage />} />
-        <Route path="chart-of-accounts" element={<AccountsPage />} />
+        <Route path="chart-of-accounts" element={<CustomerPageAlias pathname="/app/accounts" />} />
       </Route>
       <Route element={<RequireAdmin />}>
         <Route path="/admin" element={<AdminLayout />}>

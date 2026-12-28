@@ -1,0 +1,94 @@
+.profile-page, .guide-page { container-type: inline-size; }
+.profile-page .support-section-links { gap: 6px; padding: 5px; border: 1px solid var(--border); background: var(--card); border-radius: 12px; }
+.profile-page .support-section-links a {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 7px;
+  padding: 10px;
+  min-height: 44px;
+  justify-content: center;
+  align-items: center;
+  color: var(--text);
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.profile-page .support-section-links a:is(:hover, :focus-visible) { background: var(--tint-teal); color: var(--primary); }
+.profile-page .support-section-links svg { color: var(--primary); }
+.profile-page .card, .guide-page .card { padding: clamp(16px, 2.4cqi, 26px); overflow-wrap: anywhere; }
+.profile-page .card[id] { scroll-margin-top: 96px; }
+.profile-page .card:target { outline: 2px solid var(--primary); outline-offset: 2px; }
+.profile-page h2, .guide-page h2, .tax-assumptions strong.scope-label, .tax-payments h3 { display: flex; gap: 10px; align-items: center; }
+.profile-page h2 svg, .guide-page h2 svg, .tax-assumptions .scope-label svg, .tax-payments h3 svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 8px;
+  background: var(--tint-teal);
+  color: var(--viz-teal);
+  border-radius: 10px;
+}
+.profile-page #daily-summary svg, .profile-page #account-details svg, .tax-assumptions p:first-child svg {
+  color: var(--viz-blue);
+  background: var(--tint-blue);
+}
+.profile-page #billing h2 svg, .tax-assumptions p:last-child svg {
+  color: var(--viz-violet);
+  background: var(--tint-violet);
+}
+.profile-page .support-form { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.profile-page .support-form :is(fieldset, label) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.profile-page .support-form small { font-weight: 400; color: var(--muted); }
+.profile-page .support-form input:read-only:not([type="checkbox"]) { background: var(--ledger-paper); }
+.profile-page .support-check { background: var(--ledger-paper); padding: 8px 10px; border-radius: 8px; }
+.profile-page .delivery-note, .profile-page .profile-feedback, .tax-payments .payment-confirmed {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  color: var(--text);
+  background: var(--tint-blue);
+  border-radius: 8px;
+  line-height: 1.5;
+}
+.profile-page .delivery-note svg { flex: none; margin-top: 2px; }
+.profile-page .profile-feedback, .tax-payments .payment-confirmed { background: var(--tint-teal); }
+.profile-page .profile-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; background: var(--ledger-paper); }
+.profile-page .profile-preview p { max-width: 66ch; margin-top: 6px; }
+.profile-page .billing-plan { background: var(--ledger-paper); border-radius: 8px; padding: 16px; }
+.profile-page .billing-plan h3 { font-size: 1rem; }
+.profile-page .support-invoice { overflow-wrap: anywhere; }
+.guide-manual { display: grid; grid-template-columns: minmax(160px, 210px) minmax(0, 1fr); gap: clamp(18px, 3cqi, 38px); align-items: start; }
+.guide-contents { position: sticky; inset-block-start: 24px; border-block-start: 1px solid var(--ledger-rule); padding-block-start: 14px; }
+.guide-contents h2 { font-size: 1rem; margin: 0 0 8px; }
+.guide-contents ul { display: grid; gap: 2px; list-style: none; margin: 0; padding: 0; }
+.guide-contents a { display: flex; align-items: center; min-height: 40px; padding: 6px 8px; color: var(--text); border-radius: 4px; }
+.guide-contents a:is(:hover, :focus-visible) { background: var(--tint-teal); }
+.guide-articles { display: grid; gap: 16px; min-width: 0; }
+.guide-articles > section { scroll-margin-top: 88px; }
+.guide-articles > section:target { outline: 2px solid var(--primary); outline-offset: 2px; }
+.guide-article { display: grid; gap: 10px; }
+.guide-article :is(p, ol) { line-height: 1.55; margin: 0; }
+.guide-article ol { display: grid; gap: 6px; padding-inline-start: 22px; }
+.guide-article > a { display: inline-flex; gap: 6px; align-items: center; justify-self: start; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; }
+.guide-page .support-glossary > div { line-height: 1.6; }
+.guide-search { display: flex; align-items: center; gap: 8px; position: relative; min-width: 0; max-width: 420px; }
+.guide-search svg { position: absolute; left: 12px; color: var(--muted); }
+.guide-page .guide-search input { padding-left: 38px; }
+.tax-page .tax-scope { background: linear-gradient(135deg, var(--tint-blue), transparent 40%), var(--card); }
+.tax-page .tax-assumptions { gap: 14px; padding-block: 0; border: 0; }
+.tax-page .tax-assumptions p { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); line-height: 1.55; }
+.tax-page .scope-label { margin-bottom: 10px; }
+.tax-page .tax-limit { font-size: .9rem; color: var(--muted); line-height: 1.55; }
+.tax-page .tax-breakdown .customer-total-row:last-child { background: var(--tint-teal); border-bottom: 3px double var(--primary); padding-inline: 8px; }
+.tax-page .tax-payments form { padding: 16px; background: var(--ledger-paper); border: 1px solid var(--border); border-radius: 10px; }
+.tax-payments form label, .tax-payments fieldset { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.tax-payments .payment-empty { margin-top: 16px; padding-block: 16px; border-top: 1px solid var(--ledger-rule); }
+.tax-page #tax-payments { scroll-margin-top: 96px; }
+:root[data-motion="full"] .profile-page .support-section-links a { transition: color 160ms, background 160ms; }
+@container (max-width: 680px) {
+  .profile-page .support-profile-grid, .guide-manual, .guide-page .support-glossary > div { grid-template-columns: minmax(0, 1fr); }
+  .profile-page .support-section-links a { padding: 8px; }
+  .guide-contents { position: static; }
+  .guide-contents ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guide-page .support-glossary > div { gap: 6px; }
+  .guide-page .guide-search { width: 100%; }
+}

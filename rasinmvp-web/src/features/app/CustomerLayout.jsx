@@ -1,6 +1,7 @@
+import LedgerMark from '../../components/ui/LedgerMark';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, House, Landmark, ListChecks, Rows3, NotebookTabs, Calendar, MessagesSquare, Menu, PanelTop, Upload, UserRound, CircleHelp, LogOut } from 'lucide-react';
+import { House, Landmark, ListChecks, Rows3, NotebookTabs, Calendar, MessagesSquare, Menu, PanelTop, Upload, UserRound, CircleHelp, LogOut } from 'lucide-react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { adminApi } from '../admin/api';
@@ -11,7 +12,11 @@ import Appearance from '../theme/Appearance';
 import * as Popover from '@radix-ui/react-popover';
 import './customer-shell.css';
 
-const links = [['', 'Dashboard', House], ['bank-connections', 'Bank connections', Landmark], ['import', 'Import', Upload], ['review', 'Review Queue', ListChecks], ['transactions', 'Transactions', Rows3], ['accounts', 'Chart of Accounts', NotebookTabs], ['tax', 'Tax Estimate', Calendar], ['assistant', 'AI Assistant', MessagesSquare]];
+const links = [
+  ['', 'Dashboard', House], ['bank-connections', 'Bank connections', Landmark], ['import', 'Import', Upload],
+  ['review', 'Review Queue', ListChecks], ['transactions', 'Transactions', Rows3],
+  ['accounts', 'Chart of Accounts', NotebookTabs], ['tax', 'Tax Estimate', Calendar], ['assistant', 'AI Assistant', MessagesSquare],
+];
 
 export default function CustomerLayout() {
   const { auth, loading, refresh, signOut } = useAuth();
@@ -54,21 +59,33 @@ export default function CustomerLayout() {
       <Icon size={18} aria-hidden="true"/>{label}{path === 'review' && queue.data && <span className="customer-count">{queue.data.counts.pending}</span>}
     </NavLink>)}</nav>;
   const account = <nav className="customer-quiet" aria-label="Account and help">
-    <NavLink to="/app/profile" onClick={()=>setMenuOpen(false)}><UserRound size={16}/>Profile</NavLink>
-    <NavLink to="/app/help" onClick={()=>setMenuOpen(false)}><CircleHelp size={16}/>Help</NavLink>
-    <ActionButton variant="ghost" onClick={logout}><LogOut size={16}/>Log out</ActionButton>
+    <NavLink to="/app/profile" onClick={() => setMenuOpen(false)}><UserRound size={16} aria-hidden="true"/>Profile</NavLink>
+    <NavLink to="/app/help" onClick={() => setMenuOpen(false)}><CircleHelp size={16} aria-hidden="true"/>Help</NavLink>
+    <ActionButton variant="ghost" onClick={logout}><LogOut size={16} aria-hidden="true"/>Log out</ActionButton>
   </nav>;
-  const brand = <NavLink to="/app" className="brand"><BookOpen size={27}/>Rasin</NavLink>;
+  const brand = <NavLink to="/app" className="brand"><LedgerMark size={27}/>Rasin</NavLink>;
   const business = auth.user.business_name || auth.user.name;
   return <div className="customer-shell">
     <a className="customer-skip" href="#customer-main">Skip to content</a>
-    <aside className="customer-sidebar">{brand}{nav}<div className="customer-sidebar-footer">{account}<Appearance/></div></aside>
+    <aside className="customer-sidebar">{brand}{nav}<div className="customer-sidebar-footer">{account}</div></aside>
     <main className="customer-main" id="customer-main">
-      <header className="workspace-bar"><span className="workspace-name"><PanelTop size={16}/>{business}</span>
-        <span className="workspace-avatar">{auth.user.name.slice(0,1)}</span>
-        <div className="workspace-mobile"><Appearance/><Popover.Root open={menuOpen} onOpenChange={setMenuOpen}><Popover.Trigger aria-label="Open customer navigation"><Menu size={23}/></Popover.Trigger>
-          <Popover.Portal><Popover.Content aria-label="Workspace menu" className="customer-menu-panel" align="end" collisionPadding={12} sideOffset={12}>{nav}{account}</Popover.Content></Popover.Portal>
-        </Popover.Root></div></header>
+      <header className="workspace-bar">
+        <span className="workspace-name"><PanelTop size={16} aria-hidden="true"/><span title={business}>{business}</span></span>
+        <div className="workspace-tools">
+          <Appearance />
+          <NavLink to="/app/profile" className="workspace-avatar" aria-label="Open profile" title="Open profile">
+            <span aria-hidden="true">{auth.user.name.trim().slice(0, 1).toUpperCase()}</span>
+          </NavLink>
+          <div className="workspace-mobile">
+            <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
+              <Popover.Trigger aria-label="Open customer navigation"><Menu size={23} aria-hidden="true"/></Popover.Trigger>
+              <Popover.Portal><Popover.Content aria-label="Workspace menu" className="customer-menu-panel" align="end" collisionPadding={12} sideOffset={12}>
+                {nav}{account}
+              </Popover.Content></Popover.Portal>
+            </Popover.Root>
+          </div>
+        </div>
+      </header>
       {auth.impersonating && <div className="impersonation-banner" role="status" id="customer-readonly"><strong>Viewing as {auth.user.name}, read-only.</strong><span>Read-only: nothing you do here can change this user's data.</span><Button disabled={busy} onClick={() => void exit()}>Exit</Button></div>}
       {error && <p role="alert" className="form-error">{error}</p>}<Outlet />
     </main>

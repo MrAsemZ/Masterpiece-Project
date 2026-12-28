@@ -17,6 +17,16 @@
 .customer-main .impersonation-banner { flex-wrap:wrap; }
 .customer-main textarea { font:inherit; }
 .customer-main textarea:focus-visible { outline:3px solid var(--primary); outline-offset:3px; }
+.workspace-tools { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.workspace-tools .appearance-trigger, .workspace-tools .workspace-mobile > button { min-height: 44px; }
+.workspace-name { flex: 1; min-width: 0; }
+.workspace-name svg { flex: none; }
+.workspace-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customer-shell .workspace-avatar { inline-size: 44px; block-size: 44px; text-decoration: none; }
+.customer-shell .workspace-avatar:is(:hover, [aria-current="page"]) { box-shadow: 0 0 0 2px var(--border-strong); }
+.customer-shell .customer-nav svg, .customer-menu-panel .customer-nav svg { flex: none; }
+.customer-sidebar .customer-quiet a[aria-current="page"] { border-radius: 4px; background: var(--nav-hover); font-weight: 650; }
+.customer-menu-panel .customer-quiet a[aria-current="page"] { border-radius: 4px; background: var(--tint-teal); font-weight: 650; }
 @media(max-width:900px) { .customer-sidebar { position:static; width:auto; padding:16px; gap:12px; }.customer-business { padding:0; border:0; }.customer-nav { display:flex; flex-wrap:wrap; gap:4px; }.customer-nav a { padding:8px; }.customer-advanced { width:100%; padding:8px 8px 0; }.customer-quiet { margin:0; padding-top:8px; }.customer-main { margin:0; padding:24px; } }
-@media(max-width:640px) { .customer-main { padding:16px; }.customer-nav { font-size:13px; }.customer-main .page-title { align-items:flex-start; flex-direction:column; }.customer-main .page-title h1 { font-size:24px; } }
+@media(max-width:640px) { .customer-main { padding:16px; }.customer-nav { font-size:13px; }.customer-main .page-title { align-items:flex-start; flex-direction:column; }.customer-main .page-title h1 { font-size:24px; }.workspace-tools { gap: 6px; }.workspace-tools .appearance-trigger { font-size: 12px; padding-inline: 8px; }.workspace-tools .workspace-mobile > button { padding-inline: 9px; } }
 @media(max-width:900px) { .customer-sidebar-footer { margin-top:0; gap:8px; } }

@@ -1,5 +1,51 @@
 # Rasin frontend status
 
+## Workspace fixes and account hierarchy
+
+Chart of Accounts can create top-level accounts or subaccounts. Choose a type and an optional parent when adding an account, or use **Parent** on an existing row. The chart keeps children within their account type, opens ancestor branches when searching, and shows each account’s own balance. The API validates ownership, account type, active parents, and cycles. Equity accounts use the existing manual-account flow, and Income and Expenses use the existing category flow.
+
+Import requires an explicit statement account. Add a bank or card directly from Import and keep the file selected. Appearance and the profile link share the workspace header. Both customer menus identify the current page, including visits through older account and tax URLs. Help contains per-screen guides and a searchable glossary.
+
+- Build finished with `✓ built in 1.18s`. Lint exited 0 without diagnostics, and PHP syntax checks passed. An isolated SQLite upgrade preserved an existing posting and chart figures. The API fixture nested Vehicle Expenses, Fuel, and Ford F-150 Fuel, rejected self, circular, wrong-type, and foreign parent assignments, and moved the truck account to the top level without changing totals. Import saved a CSV under the newly created card.
+- Real pointer and keyboard checks at 390, 768 and 1440 px used saved responses from the isolated API. They covered header controls and focus return, active navigation, explicit CSV account selection, searchable Help, parent selection, keyboard expansion, moving to the top level, and read-only impersonation. The Edge browsers and contexts were closed. [Requests and screenshots](C:/Users/Orange/AppData/Local/Temp/rasin-workspace-fixes-NDnhUi/results.json)
+- The additive migration was verified in memory. The saved MySQL workspace has yet to apply it. No dev server or worker was started for this verification.
+
+### Files changed for the workspace and hierarchy
+
+- `api/database/migrations/2026_12_28_000001_add_parent_account_to_accounts_table.php` adds the nullable account reference.
+- `api/app/Models/Account.php` declares the parent field and supports manual equity accounts.
+- `api/app/Services/AccountHierarchy.php` validates parents and moves accounts under the customer lock.
+- `api/app/Services/ManualAccounts.php` supports parent selection and allocates equity codes.
+- `api/app/Services/CustomCategoryCreator.php` assigns a parent to a category-backed account during creation.
+- `api/app/Http/Requests/Api/ManualAccountRequest.php` validates parent IDs and manual account types.
+- `api/app/Http/Requests/Api/AccountParentRequest.php` validates move requests.
+- `api/app/Http/Controllers/Api/AccountController.php` exposes account moves.
+- `api/app/Http/Controllers/Api/CategoryController.php` accepts a parent on income and expense creation.
+- `api/app/Http/Resources/Api/AccountResource.php` publishes parent IDs on account and chart reads.
+- `api/routes/api.php` registers the customer-scoped move route.
+- `api/tests/Feature/AccountHierarchyTest.php` covers nesting and parent validation.
+- `rasinmvp-web/src/App.jsx` redirects the older route aliases with their query and fragment.
+- `rasinmvp-web/src/features/app/CustomerLayout.jsx` puts Appearance beside the profile avatar.
+- `rasinmvp-web/src/features/app/customer-shell.css` sizes the workspace actions and marks current links.
+- `rasinmvp-web/src/ledger.css` styles the selected item in the mobile menu.
+- `rasinmvp-web/src/features/app/AccountEditor.jsx` shares account creation and management between Chart and Import.
+- `rasinmvp-web/src/features/app/AccountParentPicker.jsx` filters eligible parents by account type and branch.
+- `rasinmvp-web/src/features/app/AccountParentDialog.jsx` saves a parent move and restores focus.
+- `rasinmvp-web/src/features/app/AccountsPage.jsx` renders nested accounts and search results.
+- `rasinmvp-web/src/features/app/accounts.css` styles branch controls and indentation.
+- `rasinmvp-web/src/features/app/ImportPage.jsx` requires and explains the statement account selection.
+- `rasinmvp-web/src/features/app/funding.css` lays out the statement account controls.
+- `rasinmvp-web/src/features/app/HelpPage.jsx` adds screen guides and shared search.
+- `rasinmvp-web/src/features/app/guides.css` styles the guide contents and articles.
+- `rasinmvp-web/src/features/app/mockConfig.js` declares the account move endpoint.
+- `rasinmvp-web/src/features/app/types.d.ts` records the parent field.
+- `rasinmvp-web/docs/customer-browser-proof.cjs` explicitly selects an import account.
+- `rasinmvp-web/docs/real-api-proof.cjs` explicitly selects an import account.
+- `rasinmvp-web/DESIGN.md` records the header and account tree behavior.
+- `docs/user-app-endpoints.md` records the hierarchy contract.
+- `docs/rasin-seven-phase-plan.md` links the accepted schema change to verification.
+- `rasinmvp-web/docs/status-web.md` records the completed implementation and pending migration.
+
 ## React redesign, December 11, 2026
 
 The public site opens at `/`. Signed-in users can open their workspace from the header. Sign-in and registration use `/workspace` to continue to the customer or admin dashboard. Public product and pricing links lead to sections of the homepage. About, Contact, Legal, Terms and Privacy each have a direct URL.

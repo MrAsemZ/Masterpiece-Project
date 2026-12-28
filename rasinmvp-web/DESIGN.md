@@ -2,7 +2,9 @@
 
 ## Customer app
 
-The customer shell uses the same ledger palette, ruled surfaces, tabular money and double-underlined totals. Review Queue is the primary working screen: transaction, suggestion/confidence, then explicit category and approval controls. Keep actions as text buttons. On phones, stack review cards and put Profile, Help and Log out in a separate quiet navigation row. Advanced contains Chart of Accounts.
+The customer shell uses the same ledger palette, ruled surfaces, tabular money and double-underlined totals. Review Queue is the primary working screen: transaction, suggestion/confidence, then explicit category and approval controls. Keep actions as text buttons. On phones, stack review cards and put Profile, Help and Log out in a separate quiet navigation row. Keep Chart of Accounts in the main navigation.
+
+Keep Appearance beside the profile avatar in the workspace header. Give the current page a visible selection and the current-page accessibility state in both menus. In Chart of Accounts, nest accounts within their type and show expandable branches with the search match’s ancestors. The amount beside each account shows its own posted balance.
 
 Label fixtures as Sample data at each endpoint-backed section. Display API cents as dollars; do not derive monetary totals or tax. Empty dashboards guide customers through connecting a bank or uploading a CSV, reviewing transactions, and viewing an estimate. In impersonation, keep navigation available and disable customer action buttons with the shared read-only reason; Exit remains available in the banner. Customer dialogs use Radix for Escape and focus return. New customer styles are scoped to their screen or shell.
 
