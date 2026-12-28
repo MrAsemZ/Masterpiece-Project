@@ -52,18 +52,24 @@ class DailyDigestTest extends TestCase
         $closed = User::factory()->create(['anonymized_at' => now()]);
         $admin = User::factory()->create(['is_admin' => true]);
         $unsubscribed = User::factory()->create();
+        $optedOut = User::factory()->create();
         $idle = User::factory()->create();
-        foreach ([$eligible, $suspended, $closed, $admin, $idle] as $user) {
+        foreach ([$eligible, $suspended, $closed, $admin, $optedOut, $idle] as $user) {
             $this->optIn($user);
         }
 
         $ruleRow = $this->transaction($eligible, '2026-11-01 07:00:00');
+        $pendingRow = $this->transaction($eligible, '2026-11-01 12:00:00');
         $aiRow = $this->transaction($eligible, '2026-11-02 07:59:59');
         $this->transaction($eligible, '2026-11-01 06:59:59');
         $this->transaction($eligible, '2026-11-02 08:00:00');
-        foreach ([$suspended, $closed, $admin, $unsubscribed] as $user) {
+        foreach ([$suspended, $closed, $admin, $unsubscribed, $optedOut] as $user) {
             $this->transaction($user, '2026-11-01 07:00:00');
         }
+
+        $this->actingAs($optedOut)->patchJson('/api/notifications/daily-digest', [
+            'enabled' => false, 'timezone' => 'America/Los_Angeles',
+        ])->assertOk()->assertJsonPath('enabled', false);
 
         $meals = Category::query()->create(['name' => 'Meals', 'kind' => 'expense']);
         $travel = Category::query()->create(['name' => 'Travel', 'kind' => 'expense']);
@@ -77,6 +83,10 @@ class DailyDigestTest extends TestCase
             'suggested_category_id' => $meals->id, 'approved_category_id' => $travel->id,
             'approved_at' => '2026-11-02 07:59:59', 'created_at' => '2026-11-02 07:59:59',
         ]);
+        $pendingRow->suggestions()->forceCreate([
+            'user_id' => $eligible->id, 'source' => 'ai', 'confidence' => 82, 'status' => 'pending',
+            'suggested_category_id' => $meals->id, 'created_at' => '2026-11-01 12:00:00',
+        ]);
 
         $this->artisan('rasin:digest')->assertSuccessful();
         $this->artisan('rasin:digest')->assertSuccessful();
@@ -84,8 +94,8 @@ class DailyDigestTest extends TestCase
         Mail::assertSentCount(1);
         Mail::assertSent(DailyDigestMail::class, function (DailyDigestMail $message) use ($eligible) {
             $message->assertHasTo($eligible->email);
-            $message->assertSeeInText('Transactions added: 2');
-            $message->assertSeeInText('Category suggestions created: 2 (AI: 1, rules: 1)');
+            $message->assertSeeInText('Transactions added: 3');
+            $message->assertSeeInText('Category suggestions created: 3 (AI: 2, rules: 1)');
             $message->assertSeeInText('Approved with the suggested category: 1');
             $message->assertSeeInText('Approved with a different category: 1');
             $message->assertDontSeeInText('Private merchant');
@@ -99,6 +109,7 @@ class DailyDigestTest extends TestCase
         $this->assertDatabaseHas('daily_digest_deliveries', [
             'user_id' => $idle->id, 'digest_on' => '2026-11-01', 'status' => 'skipped',
         ]);
+        $this->assertDatabaseMissing('daily_digest_deliveries', ['user_id' => $optedOut->id]);
     }
 
     public function test_an_ambiguous_send_failure_is_recorded_without_an_automatic_retry(): void

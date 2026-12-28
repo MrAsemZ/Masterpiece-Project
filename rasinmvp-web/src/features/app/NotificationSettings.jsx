@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Info, Mail, Smartphone } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { appRequest } from './client';
 import { useAppData } from './data';
@@ -15,7 +16,7 @@ function PreferenceState({ query, label }) {
   return null;
 }
 
-function DailyDigestForm({ preferences }) {
+function DailyDigestForm({ preferences, queryKey }) {
   const { readOnly } = useCustomer();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,7 @@ function DailyDigestForm({ preferences }) {
     setNotice('');
     try {
       const updated = await appRequest('dailyDigestUpdate', { enabled: form.has('enabled'), timezone: form.get('timezone') });
-      queryClient.setQueryData(['customer', 'dailyDigest', undefined], updated);
+      queryClient.setQueryData(queryKey, updated);
       setNotice('Email preferences saved.');
     } catch {
       setError('Could not save email preferences. Try again.');
@@ -43,13 +44,15 @@ function DailyDigestForm({ preferences }) {
   }
 
   return <form className="support-form" onSubmit={save}>
-    <p>A daily email summarizes new transactions, category suggestions, and any changes you made before approval.</p>
-    {!preferences.delivery_available && <p className="muted">Email delivery is not configured yet. You can save your preference now.</p>}
+    <p>The email counts new transactions, category suggestions, and approvals that kept or changed the suggested category. Days without activity are skipped.</p>
+    <p className="delivery-note"><Info size={16} aria-hidden="true" />{preferences.delivery_available
+      ? 'Email delivery is configured.'
+      : 'Email delivery is not configured yet. You can save your preference now.'}</p>
     <fieldset disabled={busy || readOnly}>
       <label className="support-check"><input type="checkbox" name="enabled" defaultChecked={preferences.enabled} />Email me a daily summary</label>
       <label>Summary time zone<select name="timezone" defaultValue={preferences.timezone}>{zones.map(zone => <option key={zone} value={zone}>{zone.replaceAll('_', ' ')}</option>)}</select></label>
     </fieldset>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status" className="profile-feedback">{notice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <ActionButton type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save email preferences'}</ActionButton>
   </form>;
@@ -92,7 +95,7 @@ function SmsForm({ security }) {
   return <>
     {security.enrolled ? <p role="status">SMS sign-in is on for {security.masked_phone}.</p>
       : <p>Add a phone number to receive a one-time code after you enter your password.</p>}
-    {!security.available && <p className="muted">SMS delivery is not configured yet.</p>}
+    {!security.available && <p className="delivery-note"><Info size={16} aria-hidden="true" />SMS delivery is not configured yet.</p>}
     {security.available && !security.enrolled && <form className="support-form" onSubmit={submit} key={String(codeSent)}>
       <fieldset disabled={busy || readOnly}>
         {codeSent ? <><p role="status">We sent a verification code to the number you entered.</p>
@@ -115,12 +118,12 @@ export function NotificationSettings() {
 
   return <div className="support-profile-grid" aria-label="Notifications and sign-in">
     <section id="daily-summary" className="card support-form" aria-labelledby="daily-summary-title">
-      <h2 id="daily-summary-title">Daily email summary</h2>
+      <h2 id="daily-summary-title"><Mail size={18} aria-hidden="true" />Daily email summary</h2>
       <PreferenceState query={digest} label="email preferences" />
-      {digest.data && <DailyDigestForm preferences={digest.data} />}
+      {digest.data && <DailyDigestForm preferences={digest.data} queryKey={digest.queryKey} />}
     </section>
     <section id="sms-sign-in" className="card support-form" aria-labelledby="sms-sign-in-title">
-      <h2 id="sms-sign-in-title">SMS sign-in verification</h2>
+      <h2 id="sms-sign-in-title"><Smartphone size={18} aria-hidden="true" />SMS sign-in verification</h2>
       <PreferenceState query={sms} label="SMS settings" />
       {sms.data && <SmsForm security={sms.data} />}
     </section>

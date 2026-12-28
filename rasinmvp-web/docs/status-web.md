@@ -1,5 +1,18 @@
 # Rasin frontend status
 
+## Phase 4 · Profile and daily email preferences
+
+The daily email form was saving to the API and updating a different cache entry from the one it reads. A browser test reproduced stale consent and time zone values when leaving Profile and coming straight back. The form now updates the signed-in customer’s cached settings from the save response.
+
+| Check | Executed evidence |
+| --- | --- |
+| Profile details | `PATCH /api/profile` returned 200. The updated business name appeared in the workspace header. Full name and business name survived reload, and Email address remained read-only. |
+| Daily email settings | `PATCH /api/notifications/daily-digest` returned 200 for opt-in and opt-out. The updated settings appeared on immediate revisits without another preference request, and fresh reads confirmed persistence. An unconfigured mail transport was labeled in Profile. |
+| Summary contents and timing | The isolated Laravel tests checked the previous local day across the daylight-saving time change in Los Angeles. The email counted three suggestions and two approvals, with distinct counts for unchanged and changed categories. Samples contained no merchant names or transaction amounts. |
+| Delivery safeguards | An opted-out customer received no summary. An opted-in customer with no activity was skipped. Repeated command runs did not create duplicate sends. An ambiguous provider failure was recorded and suppressed on retry. |
+
+The browser passed 30 checks across 390, 768 and 1440 px using real Laravel routes with isolated SQLite. The focused PHP suite passed 5 tests with 48 assertions. Build finished with `✓ built in 2.28s` and lint exited 0 without diagnostics. Temporary browsers and fixtures were closed. Live SMTP delivery remains unverified.
+
 ## Landing page verification and repair
 
 The baseline browser showed a blank page because the product tour referenced an undefined amount. The revised page pairs the original Rasin ledger photograph and typography with a working sample review. The public reference informed the editorial story, the ledger presentation, and the section explaining how AI suggestions and accounting calculations work. [Design reference](https://ai-rasin.com/)
