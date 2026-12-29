@@ -157,7 +157,8 @@ export default function Landing({ start, startLabel }) {
         <p>Bank and CSV imports, transaction review, double-entry books, monthly reporting and the supported 2026 federal preview.</p>
       </div>
       <div className="price-action">
-        <p className="price"><strong>$19.99</strong><span>USD per month</span></p>
+        <p className="price"><strong>$25</strong><span>USD per month</span></p>
+        <p className="price"><strong>$300</strong><span>USD per year</span></p>
         {action}
       </div>
     </section>

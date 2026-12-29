@@ -37,7 +37,7 @@ const legalPages = {
   ]},
   terms: { title: 'Terms of Service', sections: [
     ['Your responsibilities', 'Review every AI suggestion before approving. Ensure your uploaded CSVs are accurate and complete.'],
-    ['Subscription', 'Plan price: $19.99 per month.'],
+    ['Subscription', 'Plan prices are $25 USD per month and $300 USD per year.'],
     ['Federal tax estimates', 'File and pay your actual taxes on time. Rasin’s estimates do not replace IRS forms or deadlines.'],
   ]},
 };

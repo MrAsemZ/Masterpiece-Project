@@ -15,6 +15,8 @@ class BillingCheckoutTest extends TestCase
 {
     use FakesStripe, RefreshDatabase;
 
+    private const MONTHLY = ['plan' => 'monthly'];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -23,14 +25,14 @@ class BillingCheckoutTest extends TestCase
 
     public function test_checkout_requires_authentication(): void
     {
-        $this->postJson('/api/billing/checkout')
+        $this->postJson('/api/billing/checkout', self::MONTHLY)
             ->assertUnauthorized();
     }
 
     public function test_checkout_blocked_for_admin(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $this->actingAs($admin)->postJson('/api/billing/checkout')
+        $this->actingAs($admin)->postJson('/api/billing/checkout', self::MONTHLY)
             ->assertForbidden();
     }
 
@@ -42,7 +44,7 @@ class BillingCheckoutTest extends TestCase
         $this->withHeader('Origin', 'http://localhost:5173')->actingAs($customer, 'web')
             ->withSession(['admin_impersonator_id' => $admin->id]);
 
-        $this->postJson('/api/billing/checkout')
+        $this->postJson('/api/billing/checkout', self::MONTHLY)
             ->assertForbidden()
             ->assertJsonPath('message', 'Customer impersonation is paused.');
     }
@@ -52,7 +54,7 @@ class BillingCheckoutTest extends TestCase
         $customer = User::factory()->create();
         Config::set('rasin.stripe.secret_key', 'sk_live_fake');
 
-        $this->actingAs($customer)->postJson('/api/billing/checkout')
+        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
             ->assertStatus(503)
             ->assertJsonPath('message', 'Billing requires a Stripe Sandbox key.');
     }
@@ -62,7 +64,7 @@ class BillingCheckoutTest extends TestCase
         $customer = User::factory()->create();
         Config::set('rasin.stripe.secret_key', null);
 
-        $this->actingAs($customer)->postJson('/api/billing/checkout')
+        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
             ->assertStatus(503);
     }
 
@@ -84,7 +86,7 @@ class BillingCheckoutTest extends TestCase
             'current_period_end' => now()->addMonth(),
         ]);
 
-        $this->actingAs($customer)->postJson('/api/billing/checkout')
+        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
             ->assertConflict()
             ->assertJsonPath('message', 'A subscription already exists. Check your billing status.');
     }
@@ -107,7 +109,7 @@ class BillingCheckoutTest extends TestCase
             'current_period_end' => now()->addHour(),
         ]);
 
-        $this->actingAs($customer)->postJson('/api/billing/checkout')
+        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
             ->assertConflict()
             ->assertJsonPath('message', 'A subscription already exists. Check your billing status.');
     }
@@ -115,7 +117,7 @@ class BillingCheckoutTest extends TestCase
     public function test_missing_webhook_secret_stops_checkout_before_contacting_stripe(): void
     {
         Config::set('rasin.stripe.webhook_secret', '');
-        $this->actingAs(User::factory()->create())->postJson('/api/billing/checkout')->assertStatus(503);
+        $this->actingAs(User::factory()->create())->postJson('/api/billing/checkout', self::MONTHLY)->assertStatus(503);
     }
 
     public function test_checkout_rejects_wrong_or_inactive_sandbox_price(): void
@@ -124,7 +126,7 @@ class BillingCheckoutTest extends TestCase
         foreach ([['active' => false], ['unit_amount' => 999], ['livemode' => true],
             ['currency' => 'eur'], ['recurring' => ['interval' => 'year']]] as $override) {
             $this->price($override);
-            $this->postJson('/api/billing/checkout')->assertStatus(503);
+            $this->postJson('/api/billing/checkout', self::MONTHLY)->assertStatus(503);
         }
         $this->assertDatabaseCount('stripe_customers', 0);
     }
@@ -136,26 +138,26 @@ class BillingCheckoutTest extends TestCase
         $this->price();
         $this->reply('POST /v1/customers', ['id' => 'cus_one', 'object' => 'customer']);
         $this->checkoutSession('cs_first');
-        $this->postJson('/api/billing/checkout', ['price_id' => 'price_other', 'user_id' => 999])
+        $this->postJson('/api/billing/checkout', self::MONTHLY + ['price_id' => 'price_other', 'user_id' => 999])
             ->assertOk()->assertJsonPath('url', 'https://checkout.stripe.com/c/pay/cs_first');
         $this->assertSame((string) $customer->id, $this->calls[1]['params']['metadata']['rasin_user_id']);
         $this->assertNotEmpty($this->calls[1]['key']);
         $checkout = $this->calls[2];
         $this->assertNotEmpty($checkout['key']);
         $this->assertSame('subscription', $checkout['params']['mode']);
-        $this->assertSame('price_test_monthly', $checkout['params']['line_items'][0]['price']);
+        $this->assertSame('price_test_monthly_v2', $checkout['params']['line_items'][0]['price']);
         $this->assertSame('http://localhost:5173/app/profile?billing=success#billing', $checkout['params']['success_url']);
         $this->assertSame('http://localhost:5173/app/profile?billing=canceled#billing', $checkout['params']['cancel_url']);
         $this->assertNull($customer->refresh()->stripe_id);
 
         $this->price();
         $this->checkoutSession('cs_first', 'open');
-        $this->postJson('/api/billing/checkout')->assertOk()->assertJsonPath('url', 'https://checkout.stripe.com/c/pay/cs_first');
+        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertOk()->assertJsonPath('url', 'https://checkout.stripe.com/c/pay/cs_first');
 
         $this->price();
         $this->checkoutSession('cs_first', 'expired');
         $this->checkoutSession('cs_second');
-        $this->postJson('/api/billing/checkout')->assertOk()->assertJsonPath('url', 'https://checkout.stripe.com/c/pay/cs_second');
+        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertOk()->assertJsonPath('url', 'https://checkout.stripe.com/c/pay/cs_second');
         $this->assertNotSame($checkout['key'], $this->calls[7]['key']);
         $this->assertDatabaseCount('stripe_customers', 1);
         $this->assertSame('cs_second', $customer->stripeCustomer->checkout_session_id);
@@ -167,7 +169,7 @@ class BillingCheckoutTest extends TestCase
         $customer->stripeCustomer()->create(['stripe_customer_id' => 'cus_one', 'checkout_session_id' => 'cs_one']);
         $this->price();
         $this->checkoutSession('cs_one', 'complete');
-        $this->actingAs($customer)->postJson('/api/billing/checkout')->assertConflict();
+        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)->assertConflict();
         $customer->stripeSubscriptions()->create([
             'stripe_customer_id' => 'cus_one', 'stripe_subscription_id' => 'sub_one',
             'stripe_price_id' => 'price_test_monthly', 'status' => 'incomplete_expired',
@@ -175,7 +177,7 @@ class BillingCheckoutTest extends TestCase
         $this->price();
         $this->checkoutSession('cs_one', 'complete');
         $this->checkoutSession('cs_new');
-        $this->postJson('/api/billing/checkout')->assertOk();
+        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertOk();
     }
 
     public function test_interrupted_checkout_keeps_the_customer_and_reuses_the_same_attempt_key(): void
@@ -184,32 +186,59 @@ class BillingCheckoutTest extends TestCase
         $this->price();
         $this->reply('POST /v1/customers', ['id' => 'cus_one', 'object' => 'customer']);
         $this->reply('POST /v1/checkout/sessions', ApiConnectionException::factory('Connection interrupted'));
-        $this->actingAs($user)->postJson('/api/billing/checkout')->assertStatus(503);
+        $this->actingAs($user)->postJson('/api/billing/checkout', self::MONTHLY)->assertStatus(503);
         $this->assertDatabaseHas('stripe_customers', [
             'user_id' => $user->id, 'stripe_customer_id' => 'cus_one', 'checkout_session_id' => null,
         ]);
         $this->price();
         $this->checkoutSession('cs_retry');
-        $this->postJson('/api/billing/checkout')->assertOk();
+        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertOk();
         $this->assertNotEmpty($this->calls[2]['key']);
         $this->assertSame($this->calls[2]['key'], $this->calls[4]['key']);
         $this->assertDatabaseCount('stripe_customers', 1);
     }
 
-    private function price(array $override = []): void
+    public function test_only_supported_plans_can_be_selected_and_both_prices_must_be_configured(): void
     {
-        $this->reply('GET /v1/prices/price_test_monthly', $override + [
-            'object' => 'price', 'id' => 'price_test_monthly', 'active' => true,
-            'unit_amount' => 1999, 'currency' => 'usd', 'livemode' => false, 'transform_quantity' => null,
-            'recurring' => ['interval' => 'month', 'interval_count' => 1, 'usage_type' => 'licensed'],
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/api/billing/checkout')->assertUnprocessable()->assertJsonValidationErrors('plan');
+        $this->postJson('/api/billing/checkout', ['plan' => 'legacy'])->assertUnprocessable()->assertJsonValidationErrors('plan');
+        Config::set('rasin.stripe.prices.yearly', 'price_test_monthly_v2');
+        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertServiceUnavailable();
+        $this->assertEmpty($this->calls);
+    }
+
+    public function test_yearly_checkout_uses_the_server_price_and_blocks_a_second_open_plan(): void
+    {
+        $customer = User::factory()->create();
+        $this->actingAs($customer);
+        $this->price(yearly: true);
+        $this->reply('POST /v1/customers', ['id' => 'cus_one', 'object' => 'customer']);
+        $this->checkoutSession('cs_yearly', yearly: true);
+        $this->postJson('/api/billing/checkout', ['plan' => 'yearly', 'price_id' => 'price_test_monthly_v2'])->assertOk();
+        $this->assertSame('price_test_yearly', $this->calls[2]['params']['line_items'][0]['price']);
+
+        $this->price();
+        $this->checkoutSession('cs_yearly', 'open', yearly: true);
+        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertConflict();
+        $this->assertSame('cs_yearly', $customer->stripeCustomer->checkout_session_id);
+    }
+
+    private function price(array $override = [], bool $yearly = false): void
+    {
+        $id = $yearly ? 'price_test_yearly' : 'price_test_monthly_v2';
+        $this->reply('GET /v1/prices/'.$id, $override + [
+            'object' => 'price', 'id' => $id, 'active' => true,
+            'unit_amount' => $yearly ? 30000 : 2500, 'currency' => 'usd', 'livemode' => false, 'transform_quantity' => null,
+            'recurring' => ['interval' => $yearly ? 'year' : 'month', 'interval_count' => 1, 'usage_type' => 'licensed'],
         ]);
     }
 
-    private function checkoutSession(string $id, ?string $status = null): void
+    private function checkoutSession(string $id, ?string $status = null, bool $yearly = false): void
     {
         $this->reply($status ? "GET /v1/checkout/sessions/$id" : 'POST /v1/checkout/sessions', [
             'object' => 'checkout.session', 'id' => $id, 'customer' => 'cus_one', 'livemode' => false,
-            'metadata' => ['rasin_price_id' => 'price_test_monthly'], 'status' => $status ?? 'open',
+            'metadata' => ['rasin_price_id' => $yearly ? 'price_test_yearly' : 'price_test_monthly_v2'], 'status' => $status ?? 'open',
             'url' => "https://checkout.stripe.com/c/pay/$id", 'subscription' => 'sub_one',
         ]);
     }

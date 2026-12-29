@@ -4,8 +4,8 @@ The customer opens Profile → Billing, uses Stripe-hosted Checkout and returns 
 
 ## Local setup
 
-1. Use the same Stripe Sandbox for the API key, recurring price, CLI login and [customer portal settings](https://docs.stripe.com/customer-management/integrate-customer-portal). Enable payment method updates and cancellation there. The plan is one unit of the active USD 19.99 monthly price.
-2. Keep `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET` in `api/.env`. Hosted Checkout needs no front-end Stripe key. Keep the return origin at `http://localhost:5173`.
+1. Use the same Stripe Sandbox for the API key, two recurring prices, CLI login and [customer portal settings](https://docs.stripe.com/customer-management/integrate-customer-portal). Enable payment method updates and cancellation there. Create active licensed USD Stripe Prices for $25 per month and $300 per year. Both charge for one unit.
+2. Keep `STRIPE_SECRET_KEY`, `STRIPE_MONTHLY_PRICE_ID`, `STRIPE_YEARLY_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET` in `api/.env`. Keep `STRIPE_PRICE_ID` set to the optional legacy $19.99 monthly Price ID if older subscriptions need reconciliation. All configured Price IDs must be distinct. Hosted Checkout needs no front-end Stripe key. Keep the return origin at `http://localhost:5173`.
 3. With the owner's approval, apply only the five pending Stripe migrations to the local development database. Check migration status first. The four December 7 files create customers, subscriptions, invoices and delivery records. The December 11 file adds the unique customer mapping, current Checkout session and masked card fields. No reset or seeding is needed.
 4. [Install the Stripe CLI](https://docs.stripe.com/cli/install) if it is missing. Open a new terminal and run the following commands. Choose the Sandbox when signing in.
 
@@ -15,14 +15,14 @@ stripe listen --all-snapshot --forward-to http://localhost:8000/api/billing/webh
 ```
 
 5. Set `STRIPE_WEBHOOK_SECRET` locally using the signing secret shown by [this listener](https://docs.stripe.com/cli/listen). Keep it out of chat and screenshots. Keep the listener running during the test. Start or restart Laravel on `http://localhost:8000` and the web app on `http://localhost:5173`. If either port is busy, identify its owner before continuing.
-6. Sign in as a customer at [Profile → Billing](http://localhost:5173/app/profile#billing). Use only Stripe [test payment methods](https://docs.stripe.com/testing). Close the listener and local servers when finished.
+6. Sign in as a customer at [Profile → Billing](http://localhost:5173/app/profile#billing) and select Monthly or Yearly. Use only Stripe [test payment methods](https://docs.stripe.com/testing). Close the listener and local servers when finished.
 
 ## Manual checks
 
-- Cancel Checkout, then retry. An open session should reopen. One successful checkout creates one subscription.
+- Cancel Checkout, then retry the same plan. An open session should reopen. If a customer selects a different plan while Checkout is open, the API asks them to finish or wait for the existing session to expire. Use separate Sandbox customers to check both plans without interfering with an existing subscription.
 - Complete a test payment. The profile may briefly show **Pending confirmation**. Check for a successful delivery in the CLI, an active plan, a next charge date, and a paid invoice with **View receipt**.
 - Open **Manage billing**. Update the payment method, then schedule cancellation. Refresh after delivery and verify the masked card and the plan end date. An ended plan can subscribe again.
-- A second customer cannot read the first customer's invoice. Admin impersonation allows viewing the plan but blocks Checkout, the portal and receipts.
+- A second customer cannot read the first customer's invoice. Admin and older impersonation sessions cannot open customer billing.
 - If a return stays pending, check that the listener targets this API and the same Sandbox, that Laravel loaded its current signing secret, and that the Stripe migrations are applied. A generic CLI sample event lacks the customer mapping and subscription metadata from Rasin Checkout.
 
 ## Code map

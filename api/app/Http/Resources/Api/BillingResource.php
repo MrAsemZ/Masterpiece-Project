@@ -4,7 +4,7 @@ namespace App\Http\Resources\Api;
 
 use App\Models\StripeInvoice;
 use App\Models\StripeSubscription;
-use App\Services\Billing\StripeService;
+use App\Services\Billing\BillingPlans;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class BillingResource
@@ -31,13 +31,14 @@ class BillingResource
             default => $subscription->status,
         };
         $renews = in_array($status, ['active', 'trial'], true) && ! $subscription->cancel_at_period_end;
+        $plan = BillingPlans::forPrice($subscription->stripe_price_id);
 
         return [
-            'name' => 'Rasin plan',
+            'name' => $plan['name'] ?? 'Rasin plan',
             'status' => $status,
-            'amount_cents' => StripeService::PLAN_CENTS,
-            'currency' => 'USD',
-            'interval' => 'month',
+            'amount_cents' => $plan['amount_cents'] ?? null,
+            'currency' => $plan['currency'] ?? null,
+            'interval' => $plan['interval'] ?? null,
             'next_charge_on' => $renews ? $subscription->current_period_end?->toDateString() : null,
             'ends_on' => $subscription->cancel_at_period_end ? $subscription->current_period_end?->toDateString() : null,
             'payment_method' => $subscription->card_last_four && $subscription->card_brand ? [

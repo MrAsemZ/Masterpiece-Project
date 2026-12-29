@@ -87,9 +87,10 @@ class StripeReconciler
         ]);
         $owner = $remote->customer->id ?? $remote->customer;
         $item = $remote->items->data[0] ?? null;
+        $priceId = $item->price->id ?? null;
         if ($remote->livemode !== false || $remote->id !== $id || $owner !== $customer->stripe_customer_id
             || ($remote->metadata->rasin_user_id ?? null) !== (string) $customer->user_id
-            || ($item->price->id ?? null) !== $this->stripe->priceId()) {
+            || ! is_string($priceId) || BillingPlans::forPrice($priceId) === null) {
             return false;
         }
 
@@ -100,7 +101,7 @@ class StripeReconciler
             'stripe_customer_id' => $customer->stripe_customer_id,
         ]);
         $local->fill([
-            'stripe_price_id' => $item->price->id,
+            'stripe_price_id' => $priceId,
             'status' => $remote->status,
             'current_period_start' => $this->date($item->current_period_start ?? $remote->current_period_start ?? null),
             'current_period_end' => $this->date($item->current_period_end ?? $remote->current_period_end ?? null),

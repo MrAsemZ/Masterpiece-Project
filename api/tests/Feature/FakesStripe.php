@@ -16,7 +16,9 @@ trait FakesStripe
     {
         config([
             'rasin.stripe.secret_key' => 'sk_test_'.bin2hex(random_bytes(12)),
-            'rasin.stripe.price_id' => 'price_test_monthly',
+            'rasin.stripe.prices.legacy' => 'price_test_monthly',
+            'rasin.stripe.prices.monthly' => 'price_test_monthly_v2',
+            'rasin.stripe.prices.yearly' => 'price_test_yearly',
             'rasin.stripe.webhook_secret' => 'whsec_'.bin2hex(random_bytes(12)),
             'rasin.stripe.frontend_url' => 'http://localhost:5173',
         ]);

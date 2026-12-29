@@ -247,14 +247,17 @@ export interface AssistantReplyResponse {
 
 export interface BillingResponse {
   billing_configured: boolean;
+  checkout_configured: boolean;
+  payment_recorded: boolean;
+  plans: Record<'monthly' | 'yearly', { name: string; amount_cents: Cents; currency: 'USD'; interval: 'month' | 'year' }>;
   subscriptions_available: boolean;
   invoices_available: boolean;
   subscription: {
     name: string;
     status: 'trial' | 'active' | 'past_due' | 'cancelled' | 'incomplete' | 'paused' | 'unpaid';
-    amount_cents: Cents;
-    currency: 'USD';
-    interval: 'month';
+    amount_cents: Cents | null;
+    currency: 'USD' | null;
+    interval: 'month' | 'year' | null;
     next_charge_on: DateOnly | null;
     ends_on: DateOnly | null;
     payment_method: { brand: string; last_four: string } | null;

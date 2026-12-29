@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CreditCard } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -16,6 +16,7 @@ const labels = {
 export function BillingSection() {
   const { readOnly } = useCustomer();
   const [busy, setBusy] = useState(false);
+  const opening = useRef(false);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const { data, loading, error: loadError, reload } = useAppData('billing', { page });
@@ -24,7 +25,7 @@ export function BillingSection() {
   const result = new URLSearchParams(window.location.search).get('billing');
   const canSubscribe = !plan || plan.status === 'cancelled';
   const configured = data?.billing_configured === true;
-  const pending = configured && !readOnly && result === 'success' && (canSubscribe || plan.status === 'incomplete');
+  const pending = configured && !readOnly && result === 'success' && (canSubscribe || plan.status === 'incomplete' || !data.payment_recorded);
   const action = canSubscribe ? 'billingCheckout' : 'billingPortal';
 
   useEffect(() => {
@@ -41,17 +42,19 @@ export function BillingSection() {
     if (window.location.hash === '#billing') document.getElementById('billing')?.scrollIntoView();
   }, [loading]);
 
-  async function openStripe() {
-    if (!configured || readOnly || busy || endpointUsesMock(action)) return;
+  async function openStripe(planKey) {
+    if (!configured || readOnly || opening.current || endpointUsesMock(action) || (canSubscribe && !data.checkout_configured)) return;
+    opening.current = true;
     setBusy(true);
     setError('');
     try {
-      const response = await appRequest(action);
+      const response = await appRequest(action, canSubscribe ? { plan: planKey } : undefined);
       const origin = canSubscribe ? 'https://checkout.stripe.com' : 'https://billing.stripe.com';
       if (!response.url?.startsWith(origin + '/')) throw new Error('The Stripe link is unavailable.');
       window.location.assign(response.url);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not open Stripe. Please try again.');
+      opening.current = false;
       setBusy(false);
     }
   }
@@ -79,10 +82,11 @@ export function BillingSection() {
             {result === 'canceled' && canSubscribe && <p role="status">Checkout was canceled. You can try again when ready.</p>}
             <div className="support-actions billing-plan">
               <div>
-                <h3>{plan?.name ?? 'Rasin plan'}</h3>
+                <h3>{plan?.name ?? 'Choose a plan'}</h3>
                 <p className="muted" role="status">{plan ? (configured ? '' : 'Last recorded · ') + (labels[plan.status] ?? 'Status unknown') : data.subscriptions_available === false ? 'Subscription status unknown' : 'No subscription on file'}</p>
               </div>
-              <strong className="support-plan-price">{plan ? money(plan.amount_cents) : '$19.99'}<small> USD / month</small></strong>
+              {plan && <strong className="support-plan-price">{Number.isInteger(plan.amount_cents)
+                ? <>{money(plan.amount_cents)}<small> USD / {plan.interval}</small></> : 'Price unavailable'}</strong>}
             </div>
             {!configured && <p role="status">Stripe Sandbox setup is incomplete. Live status and billing actions are unavailable. {data.subscriptions_available === false || data.invoices_available === false ? 'Local billing records are unavailable.' : 'Check the sandbox configuration before using checkout.'}</p>}
             {!canSubscribe && (
@@ -92,9 +96,21 @@ export function BillingSection() {
               </dl>
             )}
             {error && <p className="form-error" role="alert">{error}</p>}
-            <ActionButton type="button" variant="primary" onClick={openStripe} disabled={!configured || readOnly || busy || endpointUsesMock(action)}>
-              {busy ? 'Opening Stripe…' : canSubscribe ? 'Subscribe' : 'Manage billing'}
-            </ActionButton>
+            {canSubscribe ? <>
+              {configured && !data.checkout_configured && <p role="status">Checkout is unavailable until both Sandbox prices are configured.</p>}
+              <div className="billing-choices" aria-label="Subscription plans">
+                {Object.entries(data.plans ?? {}).map(([key, option]) => <div key={key}>
+                  <h4>{option.name}</h4>
+                  <p><strong>{money(option.amount_cents)}</strong> USD / {option.interval}</p>
+                  <ActionButton type="button" variant="primary" onClick={() => void openStripe(key)}
+                    disabled={!data.checkout_configured || readOnly || busy || endpointUsesMock(action)}>
+                    {busy ? 'Opening Stripe…' : `Choose ${option.name.toLowerCase()}`}
+                  </ActionButton>
+                </div>)}
+              </div>
+            </> : <ActionButton type="button" variant="primary" onClick={() => void openStripe()} disabled={!configured || readOnly || busy || endpointUsesMock(action)}>
+              {busy ? 'Opening Stripe…' : 'Manage billing'}
+            </ActionButton>}
             {endpointUsesMock(action) && <p className="muted">Billing actions are unavailable in sample mode.</p>}
           </>
         )}

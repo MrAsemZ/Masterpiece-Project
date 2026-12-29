@@ -11,6 +11,6 @@ class BillingCheckoutController extends Controller
 {
     public function __invoke(BillingCheckoutRequest $request, StripeService $stripe): JsonResponse
     {
-        return response()->json(['url' => $stripe->checkout($request->user())]);
+        return response()->json(['url' => $stripe->checkout($request->user(), $request->validated('plan'))]);
     }
 }

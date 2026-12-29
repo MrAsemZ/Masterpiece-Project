@@ -489,3 +489,33 @@ The workspace header has a **Report a problem** action on desktop and a flag but
 
 Build reported `✓ built in 708ms`. Lint exited 0 without diagnostics. Support and impersonation feature tests passed 8 tests and 109 assertions. Browser verification passed 39 checks at 390, 768, and 1440 px through Laravel with disposable SQLite. The temporary browser and fixtures closed. The saved MySQL workspace has not been migrated. Apply only `2026_12_28_000002_create_support_reports_table.php` there to enable submission and the Admin inbox.
 
+## Workspace footer and two-plan Sandbox Checkout
+
+The report action moved to the shared workspace footer. It still opens the preview from the current page, and closing the dialog returns focus to the footer button.
+
+Public pricing and Profile → Billing show $25 USD monthly and $300 USD yearly. The customer sends the plan key and Laravel resolves it to the configured Sandbox Price. Checkout checks amount, currency, billing interval, and mode. Existing open Checkout sessions remain tied to their plan. Legacy subscriptions can still reconcile under their previous Price ID. The return page shows pending confirmation until a positive paid invoice has been recorded for the displayed subscription.
+
+- `src/features/app/CustomerLayout.jsx` moves **Report a problem** to the workspace footer.
+- `src/features/support/report.css` styles the footer and keeps the report label visible on phones.
+- `src/features/app/BillingSection.jsx` shows both choices and the pending payment state.
+- `src/features/app/support-pages.css` lays out the two plan choices.
+- `src/features/app/types.d.ts` records the updated billing response.
+- `src/features/public/Landing.jsx` displays the monthly and yearly prices.
+- `src/features/public/PublicPages.jsx` updates the prices in the terms draft.
+- `../api/config/rasin.php` reads the two new Sandbox Price IDs and the optional legacy ID.
+- `../api/app/Services/Billing/BillingPlans.php` defines the catalog and recognizes recorded Price IDs.
+- `../api/app/Services/Billing/StripeService.php` validates the selected price and reuses only a matching Checkout session.
+- `../api/app/Services/Billing/StripeReconciler.php` accepts both new Price IDs and the configured legacy ID.
+- `../api/app/Http/Requests/Api/BillingCheckoutRequest.php` validates the plan key.
+- `../api/app/Http/Controllers/Api/BillingCheckoutController.php` forwards the selected plan to Stripe Checkout.
+- `../api/app/Http/Controllers/Api/BillingController.php` returns the plan choices, readiness, and paid-invoice indicator.
+- `../api/app/Http/Resources/Api/BillingResource.php` labels the recorded subscription and interval.
+- `../api/tests/Feature/FakesStripe.php` defines the three simulated price mappings.
+- `../api/tests/Feature/BillingCheckoutTest.php` covers both choices and duplicate Checkout protection.
+- `../api/tests/Feature/BillingControllerTest.php` checks the legacy billing display.
+- `../api/tests/Feature/StripeWebhookTest.php` checks yearly invoice confirmation.
+- `../docs/stripe-sandbox.md` records setup and manual verification.
+- `../docs/user-app-endpoints.md` records the two-plan billing contract.
+
+Build reported `✓ built in 654ms`. Lint exited 0 without diagnostics. The focused Checkout, billing controller, and webhook suites passed 46 tests and 344 assertions. The browser passed 14 checks at 390 and 1440 px through disposable Laravel and simulated Stripe. Monthly and yearly Checkout requests each returned 200, and both returns stayed pending without a recorded payment. The temporary browser and fixtures closed. Actual Stripe Sandbox delivery, paid-access enforcement, and Admin revenue metrics remain open.
+

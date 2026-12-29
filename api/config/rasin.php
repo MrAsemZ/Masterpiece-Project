@@ -29,7 +29,11 @@ return [
     'stripe' => [
         'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
         'secret_key' => env('STRIPE_SECRET_KEY'),
-        'price_id' => env('STRIPE_PRICE_ID'),
+        'prices' => [
+            'monthly' => env('STRIPE_MONTHLY_PRICE_ID'),
+            'yearly' => env('STRIPE_YEARLY_PRICE_ID'),
+            'legacy' => env('STRIPE_PRICE_ID'),
+        ],
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 ];

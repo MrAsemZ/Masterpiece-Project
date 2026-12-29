@@ -163,6 +163,27 @@ class StripeWebhookTest extends TestCase
         $this->assertDatabaseCount('stripe_webhook_events', 1);
     }
 
+    public function test_yearly_payment_is_shown_after_the_paid_invoice_is_reconciled(): void
+    {
+        $yearly = ['items' => ['data' => [[
+            'price' => ['id' => 'price_test_yearly'],
+            'current_period_start' => strtotime('2027-01-01 UTC'),
+            'current_period_end' => strtotime('2028-01-01 UTC'),
+        ]]]];
+        $this->subscription($yearly);
+        $this->sendEvent()->assertOk();
+        $this->actingAs($this->customer)->getJson('/api/billing')->assertOk()
+            ->assertJsonPath('checkout_configured', true)->assertJsonPath('plans.monthly.amount_cents', 2500)
+            ->assertJsonPath('subscription.interval', 'year')->assertJsonPath('subscription.amount_cents', 30000)
+            ->assertJsonPath('payment_recorded', false);
+
+        $this->invoice('paid', 30000);
+        $this->subscription($yearly);
+        $this->sendEvent('invoice.paid', ['object' => 'invoice', 'id' => 'in_one'], 'evt_yearly_paid')->assertOk();
+        $this->getJson('/api/billing')->assertOk()->assertJsonPath('payment_recorded', true)
+            ->assertJsonPath('invoices.data.0.amount_cents', 30000);
+    }
+
     public function test_unrelated_customers_prices_and_metadata_cannot_grant_a_subscription(): void
     {
         $this->sendEvent(object: ['customer' => 'cus_unmapped'])->assertOk();
@@ -213,12 +234,12 @@ class StripeWebhookTest extends TestCase
         ]);
     }
 
-    private function invoice(string $status): void
+    private function invoice(string $status, int $amount = 1999): void
     {
         $this->reply('GET /v1/invoices/in_one', [
             'id' => 'in_one', 'object' => 'invoice', 'customer' => 'cus_one', 'livemode' => false,
             'parent' => ['subscription_details' => ['subscription' => 'sub_one']],
-            'amount_due' => 1999, 'amount_paid' => $status === 'paid' ? 1999 : 0,
+            'amount_due' => $amount, 'amount_paid' => $status === 'paid' ? $amount : 0,
             'currency' => 'usd', 'status' => $status, 'created' => strtotime('2027-01-01 UTC'),
             'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
             'status_transitions' => ['paid_at' => $status === 'paid' ? strtotime('2027-01-01 UTC') : null],

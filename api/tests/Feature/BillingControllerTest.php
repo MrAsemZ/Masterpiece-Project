@@ -96,7 +96,7 @@ class BillingControllerTest extends TestCase
 
         $this->actingAs($customer)->getJson('/api/billing')
             ->assertOk()
-            ->assertJsonPath('subscription.name', 'Rasin plan')
+            ->assertJsonPath('subscription.name', 'Legacy monthly')
             ->assertJsonPath('subscription.status', 'active')
             ->assertJsonPath('subscription.amount_cents', 1999)
             ->assertJsonPath('subscription.currency', 'USD')

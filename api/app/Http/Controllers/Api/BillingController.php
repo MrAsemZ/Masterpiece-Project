@@ -8,6 +8,7 @@ use App\Http\Requests\Api\BillingPortalRequest;
 use App\Http\Requests\Api\BillingReceiptRequest;
 use App\Http\Resources\Api\BillingResource;
 use App\Services\Billing\BillingFailure;
+use App\Services\Billing\BillingPlans;
 use App\Services\Billing\StripeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -40,11 +41,17 @@ class BillingController extends Controller
             ->whereIn('status', ['open', 'paid', 'void', 'uncollectible'])
             ->latest('issued_at')->latest('id')->paginate($request->integer('per_page', 25))
             : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 25);
+        $paymentRecorded = $invoicesAvailable && $subscription !== null && $user->stripeInvoices()
+            ->where('stripe_subscription_id', $subscription->stripe_subscription_id)
+            ->where('status', 'paid')->where('amount_cents', '>', 0)->whereNotNull('paid_at')->exists();
 
         return response()->json(BillingResource::make($subscription, $invoices,
             ! $configured || ($request->hasSession() && $request->session()->has('admin_impersonator_id')))
             + [
                 'billing_configured' => $configured,
+                'checkout_configured' => $configured && BillingPlans::checkoutConfigured(),
+                'plans' => BillingPlans::OPTIONS,
+                'payment_recorded' => $paymentRecorded,
                 'subscriptions_available' => $subscriptionsAvailable,
                 'invoices_available' => $invoicesAvailable,
             ]);

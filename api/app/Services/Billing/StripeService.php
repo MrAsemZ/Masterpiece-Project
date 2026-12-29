@@ -12,18 +12,6 @@ use Stripe\StripeClient;
 
 class StripeService
 {
-    public const PLAN_CENTS = 1999;
-
-    public function priceId(): string
-    {
-        $priceId = (string) config('rasin.stripe.price_id');
-        if (! str_starts_with($priceId, 'price_')) {
-            throw new BillingFailure('The Sandbox price is missing or invalid.');
-        }
-
-        return $priceId;
-    }
-
     public function client(): StripeClient
     {
         $key = (string) config('rasin.stripe.secret_key');
@@ -47,34 +35,36 @@ class StripeService
     public function requireConfiguration(): void
     {
         $this->client();
-        $this->priceId();
         $this->signingSecret();
     }
 
-    public function validatePrice(): void
+    private function validatePrice(StripeClient $client, string $id, array $plan): void
     {
-        $id = $this->priceId();
         try {
-            $price = $this->client()->prices->retrieve($id);
+            $price = $client->prices->retrieve($id);
         } catch (ApiErrorException) {
             throw new BillingFailure('Could not verify the Stripe Sandbox price.');
         }
 
         if ($price->id !== $id || $price->livemode !== false || ! $price->active
-            || $price->unit_amount !== self::PLAN_CENTS || $price->currency !== 'usd'
-            || $price->recurring?->interval !== 'month' || $price->recurring?->interval_count !== 1
+            || $price->unit_amount !== $plan['amount_cents'] || $price->currency !== strtolower($plan['currency'])
+            || $price->recurring?->interval !== $plan['interval'] || $price->recurring?->interval_count !== 1
             || $price->recurring?->usage_type !== 'licensed' || $price->transform_quantity !== null) {
-            throw new BillingFailure('The plan requires an active $19.99 USD monthly Sandbox price.');
+            throw new BillingFailure('The selected Sandbox price does not match the Rasin plan.');
         }
     }
 
-    public function checkout(User $user): string
+    public function checkout(User $user, string $plan): string
     {
         $this->requireConfiguration();
+        $priceId = isset(BillingPlans::OPTIONS[$plan]) ? BillingPlans::priceId($plan) : null;
+        if (! $priceId || ! BillingPlans::checkoutConfigured()) {
+            throw new BillingFailure('Configure distinct monthly and yearly Sandbox prices before starting Checkout.');
+        }
 
         try {
             $client = $this->client();
-            $customer = DB::transaction(function () use ($user, $client) {
+            $customer = DB::transaction(function () use ($user, $client, $priceId, $plan) {
                 User::whereKey($user->id)->lockForUpdate()->firstOrFail();
                 $this->ensureCanSubscribe($user);
                 $customer = $user->stripeCustomer()->first();
@@ -82,7 +72,7 @@ class StripeService
                     return $customer;
                 }
 
-                $this->validatePrice();
+                $this->validatePrice($client, $priceId, BillingPlans::OPTIONS[$plan]);
                 $key = 'customer:'.$user->id.':'.$user->getRawOriginal('created_at');
                 $remote = $client->customers->create([
                     'email' => $user->email,
@@ -94,14 +84,14 @@ class StripeService
 
             // Keep the customer mapping committed across a failed Checkout call.
             // A second click or newly delivered subscription is checked under the same customer lock.
-            return DB::transaction(function () use ($user, $client, $customer) {
+            return DB::transaction(function () use ($user, $client, $customer, $priceId, $plan) {
                 $locked = StripeCustomer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
                 $this->ensureCanSubscribe($user);
                 if (! $customer->wasRecentlyCreated) {
-                    $this->validatePrice();
+                    $this->validatePrice($client, $priceId, BillingPlans::OPTIONS[$plan]);
                 }
 
-                return $this->openSession($client, $locked);
+                return $this->openSession($client, $locked, $priceId);
             });
         } catch (ApiErrorException) {
             throw new BillingFailure('Could not open Checkout. Please try again.');
@@ -115,7 +105,7 @@ class StripeService
         }
     }
 
-    private function openSession(StripeClient $client, StripeCustomer $customer): string
+    private function openSession(StripeClient $client, StripeCustomer $customer, string $priceId): string
     {
         $previous = $customer->checkout_session_id;
         $sessions = $client->checkout->sessions;
@@ -125,8 +115,8 @@ class StripeService
                 throw new BillingFailure();
             }
             if ($session->status === 'open') {
-                if (($session->metadata->rasin_price_id ?? null) !== $this->priceId()) {
-                    throw new BillingFailure('Please wait for the previous Checkout session to expire.', 409);
+                if (($session->metadata->rasin_price_id ?? null) !== $priceId) {
+                    throw new BillingFailure('A Checkout for another plan is open. Finish it or wait for it to expire.', 409);
                 }
 
                 return $this->trustedUrl($session->url, 'checkout.stripe.com');
@@ -148,10 +138,10 @@ class StripeService
         $session = $sessions->create([
             'customer' => $customer->stripe_customer_id,
             'mode' => 'subscription',
-            'line_items' => [['price' => $this->priceId(), 'quantity' => 1]],
+            'line_items' => [['price' => $priceId, 'quantity' => 1]],
             'success_url' => $profile.'?billing=success#billing',
             'cancel_url' => $profile.'?billing=canceled#billing',
-            'metadata' => ['rasin_price_id' => $this->priceId()],
+            'metadata' => ['rasin_price_id' => $priceId],
             'subscription_data' => ['metadata' => ['rasin_user_id' => (string) $customer->user_id]],
         ], ['idempotency_key' => $key]);
 
