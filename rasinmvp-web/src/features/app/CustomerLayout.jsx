@@ -9,6 +9,7 @@ import { ActionButton } from './shared';
 import { useAppData } from './data';
 import { Button } from '../../components/ui';
 import Appearance from '../theme/Appearance';
+import ReportProblem from '../support/ReportProblem';
 import * as Popover from '@radix-ui/react-popover';
 import './customer-shell.css';
 
@@ -72,6 +73,7 @@ export default function CustomerLayout() {
       <header className="workspace-bar">
         <span className="workspace-name"><PanelTop size={16} aria-hidden="true"/><span title={business}>{business}</span></span>
         <div className="workspace-tools">
+          {!auth.impersonating && <ReportProblem pathname={pathname} customer={auth.user} />}
           <Appearance />
           <NavLink to="/app/profile" className="workspace-avatar" aria-label="Open profile" title="Open profile">
             <span aria-hidden="true">{auth.user.name.trim().slice(0, 1).toUpperCase()}</span>

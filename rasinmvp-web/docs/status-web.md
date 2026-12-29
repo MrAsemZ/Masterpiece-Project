@@ -326,3 +326,42 @@ Build exited 0 with `✓ built in 543ms`. Lint exited 0 with `> oxlint` and no d
 
 Manual check. In **Transactions**, open **Create merchant rule**, enter a merchant such as a recurring software vendor, and select a category. The rule suggests that category on future matching imports. Category confidence and recurring transaction conditions for auto-approval remain a separate posting policy decision. The current app requires approval for each transaction.
 
+## Workspace problem reports
+
+The workspace header has a **Report a problem** action on desktop and a flag button on phone. The form opens without leaving the current page. Customers can edit the prefilled reply email, enter what happened, and preview the report before sending. The preview includes the account, canonical page, capture time, browser, viewport, app version, and an optional recent error status. The report excludes automatic page contents, search terms, and raw responses. A confirmed send displays a numeric reference.
+
+**Admin → Support reports** lists the issue, reply email, page, submission date, and status. Open a report number to see the complete submitted details. Staff can mark a report resolved and reopen it. Customers have no access to the inbox or other customers’ reports.
+
+- `src/features/support/ReportProblem.jsx` implements the in-place report form, preview, retry, and reference.
+- `src/features/support/ReportDetails.jsx` renders the same details in Preview and Admin.
+- `src/features/support/reportContext.js` collects allowlisted page and recent error details for the preview.
+- `src/features/support/report.css` styles the dialog, details, and responsive inbox.
+- `src/features/app/CustomerLayout.jsx` places the report action in the shared customer header.
+- `src/features/app/client.js` records the safe request metadata for eligible failures.
+- `src/features/app/mockConfig.js` registers the live report submission route.
+- `src/features/auth/AuthProvider.jsx` clears captured error metadata when the signed-in identity changes.
+- `src/features/admin/SupportReportsPage.jsx` provides the inbox, report details, and status actions.
+- `src/features/admin/AdminLayout.jsx` adds the Admin navigation item.
+- `src/features/admin/api.js` calls the three Admin report endpoints.
+- `src/features/admin/types.d.ts` documents the report response types.
+- `src/App.jsx` registers the Admin routes.
+- `../api/database/migrations/2026_12_28_000002_create_support_reports_table.php` adds report storage and retry uniqueness.
+- `../api/app/Models/SupportReport.php` defines the report and its allowed context keys.
+- `../api/app/Http/Requests/Api/CreateSupportReportRequest.php` validates submissions.
+- `../api/app/Http/Requests/Admin/SupportReportRequest.php` validates inbox filters and report status changes.
+- `../api/app/Http/Controllers/Api/SupportReportController.php` returns the customer’s report reference.
+- `../api/app/Http/Controllers/Admin/AdminSupportReportController.php` serves protected inbox and report requests.
+- `../api/app/Http/Resources/Admin/SupportReportResource.php` exposes report and reporter fields to Admin.
+- `../api/app/Services/SupportReports.php` handles idempotent persistence and scoped audits.
+- `../api/routes/api.php` registers authenticated customer and Admin routes.
+- `../api/tests/Feature/SupportReportTest.php` covers access, validation, retries, status changes, and throttling.
+- `../docs/user-app-endpoints.md` documents the request and response contract.
+
+| Check | Observed result |
+| --- | --- |
+| Preview and send | From filtered Transactions, the browser preview showed the issue, page, edited contact, HTTP status, and reference. The query and raw error body were absent. Laravel saved the report with HTTP 201. |
+| Retry after a lost acknowledgment | The fixture masked the successful acknowledgment with HTTP 503. Retrying sent the identical payload, received HTTP 200, and left one stored report. |
+| Admin inbox | The list and detail routes returned HTTP 200 with the expected issue, contact, page, and diagnostic details. The status update returned HTTP 200 and the list showed Resolved. |
+
+Build reported `✓ built in 708ms`. Lint exited 0 without diagnostics. Support and impersonation feature tests passed 8 tests and 109 assertions. Browser verification passed 39 checks at 390, 768, and 1440 px through Laravel with disposable SQLite. The temporary browser and fixtures closed. The saved MySQL workspace has not been migrated. Apply only `2026_12_28_000002_create_support_reports_table.php` there to enable submission and the Admin inbox.
+

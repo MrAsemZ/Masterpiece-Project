@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Bot, CreditCard, FileClock, LayoutDashboard, LogOut, Menu, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Bot, CreditCard, FileClock, Flag, LayoutDashboard, LogOut, Menu, Users } from 'lucide-react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useAuth } from '../auth/useAuth';
 import { adminApi } from './api';
@@ -15,6 +15,7 @@ const nav = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/audit-log', label: 'Audit log', icon: FileClock },
+  { to: '/admin/support-reports', label: 'Support reports', icon: Flag },
   { to: '/admin/ai-accuracy', label: 'AI accuracy', icon: Bot },
   { to: '/admin/subscriptions', label: 'Subscriptions', icon: CreditCard },
 ];

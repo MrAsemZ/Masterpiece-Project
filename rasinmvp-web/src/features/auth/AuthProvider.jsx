@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { AuthContext } from './authContext';
 import { customerSession, setCustomerReadOnly } from '../app/client';
 import { ToastProvider } from '../../components/ui/ToastProvider';
+import { clearReportContext } from '../support/reportContext';
 
 const authKey = ['auth', 'user'];
 const identity = auth => [auth?.user.id, auth?.user.is_admin, auth?.impersonating?.admin.id].join('/');
@@ -13,6 +14,7 @@ export function AuthProvider({ children }) {
   const applySession = useCallback(session => {
     const previous = queryClient.getQueryData(authKey);
     if (identity(session) !== identity(previous)) {
+      clearReportContext();
       queryClient.removeQueries({ queryKey: ['customer'] });
       queryClient.removeQueries({ queryKey: ['admin'] });
     }

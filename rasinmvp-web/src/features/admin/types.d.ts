@@ -96,6 +96,35 @@ export interface AdminUserDetailResponse {
 }
 
 export interface AuditLogResponse extends Paginated<AuditEvent> {}
+export type SupportReportStatus = 'new' | 'resolved';
+export interface SupportReportSummary {
+  id: number;
+  description: string;
+  attempted_action: string | null;
+  reply_email: string;
+  page: string;
+  page_title: string;
+  created_at: string;
+  status: SupportReportStatus;
+}
+
+export interface SupportReport extends SupportReportSummary {
+  reporter: Pick<AdminUser, 'id' | 'name'> | null;
+  context: {
+    browser: string;
+    width: number;
+    height: number;
+    version: string;
+    captured_at: string;
+    recent_error?: { action: string; status: number | null; request_id?: string };
+  };
+}
+
+export interface SupportReportsResponse {
+  data: SupportReportSummary[];
+  meta: Pick<Paginated<SupportReportSummary>, 'current_page' | 'last_page' | 'total'>;
+}
+
 export interface AccuracySummary {
   approved: number;
   approved_without_category_change: number;

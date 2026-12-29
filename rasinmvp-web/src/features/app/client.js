@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { api } from '../../lib/api';
 import { endpointUsesMock, MOCK_ENDPOINTS } from './mockConfig';
+import { recordSupportFailure, trackSupportRequest } from '../support/reportContext';
 
 let readOnly = false;
 export function setCustomerReadOnly(value) { readOnly = value; }
@@ -25,6 +26,7 @@ export async function appRequest(key, body, params = {}) {
   if (endpointUsesMock(key)) throw new Error('This feature is unavailable.');
   const url = endpoint.path.replace(':id', encodeURIComponent(String(params.id ?? '')));
   const query = { ...params }; delete query.id;
+  const supportRequest = trackSupportRequest(key);
   try {
     return (await api.request({ method: endpoint.method, url, data: body, params: query })).data;
   } catch (cause) {
@@ -34,10 +36,13 @@ export async function appRequest(key, body, params = {}) {
      * @property {Record<string, string[]>} [errors]
      */
     if (axios.isAxiosError(cause)) {
+      if (!axios.isCancel(cause)) recordSupportFailure(supportRequest, cause.response?.status, cause.response?.headers?.['x-request-id']);
       const response = cause.response?.data;
       if (cause.response?.status === 419) throw new Error('Your session expired. Reload the page and try again.');
       if (cause.response?.status >= 500 && cause.response.status !== 503) throw new Error('The service is temporarily unavailable. Please try again.');
-      throw new Error(response?.errors ? Object.values(response.errors).flat().join(' ') : response?.message || 'Could not reach the API. Please try again.');
+      const error = new Error(response?.errors ? Object.values(response.errors).flat().join(' ') : response?.message || 'Could not reach the API. Please try again.');
+      error.status = cause.response?.status;
+      throw error;
     }
     throw cause;
   }

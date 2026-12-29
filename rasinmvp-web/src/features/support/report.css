@@ -1,0 +1,28 @@
+.workspace-tools .report-problem-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; white-space: nowrap; }
+.report-dialog { width: min(560px, calc(100vw - 32px)); }
+.report-dialog > h2 { margin-inline-end: 44px; }
+.support-dialog.report-dialog .report-close { position: absolute; inset: 8px 8px auto auto; width: 44px; padding: 0; border-color: transparent; background: transparent; }
+.report-dialog .support-actions { margin-top: 12px; }
+.report-dialog .button { min-height: 44px; }
+.support-dialog.report-dialog .button-primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.report-details { display: grid; gap: 0; }
+.report-details > div { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 8px; padding: 10px 0; border-block-end: 1px solid var(--ledger-rule); }
+.report-details dt { color: var(--muted); font-weight: 600; }
+.report-details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-details dd small { display: block; color: var(--muted); }
+.support-report-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.support-report-filter select { min-height: 44px; padding: 6px 10px; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; font: inherit; }
+.support-report-table { width: 100%; }
+.support-report-table td { overflow-wrap: anywhere; }
+.support-report-table th { text-align: start; }
+.support-report-table td a { font-weight: 600; }
+.support-report-table td small { display: block; }
+.support-report-excerpt { display: -webkit-box; min-width: 10ch; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.support-report-pages { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.support-report-card { max-width: 740px; padding: 16px 24px; }
+@media (max-width: 640px) {
+  .workspace-tools .report-problem-trigger { width: 44px; padding: 0; }
+  .workspace-tools .report-problem-trigger span { display: none; }
+  .report-details > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .support-report-card { padding: 16px; }
+}

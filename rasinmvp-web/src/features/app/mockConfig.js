@@ -33,6 +33,7 @@ export const MOCK_ENDPOINTS = {
   smsSecurity: { method: 'GET', path: '/api/security/sms', mock: false },
   smsSecurityStart: { method: 'POST', path: '/api/security/sms/start', mock: false },
   smsSecurityConfirm: { method: 'POST', path: '/api/security/sms/confirm', mock: false },
+  supportReportCreate: { method: 'POST', path: '/api/support-reports', mock: false },
   passwordUpdate: { method: 'PUT', path: '/user/password', mock: false },
   chart: { method: 'GET', path: '/api/chart-of-accounts', mock: false },
   accountCreate: { method: 'POST', path: '/api/accounts', mock: false },

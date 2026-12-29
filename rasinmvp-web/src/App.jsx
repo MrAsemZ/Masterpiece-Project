@@ -25,6 +25,8 @@ const UserDetailPage = lazy(() => import('./features/admin/UserDetailPage').then
 const AuditLogPage = lazy(() => import('./features/admin/AuditLogPage').then(module => ({ default: module.AuditLogPage })));
 const AccuracyPage = lazy(() => import('./features/admin/AccuracyPage').then(module => ({ default: module.AccuracyPage })));
 const SubscriptionsPage = lazy(() => import('./features/admin/SubscriptionsPage').then(module => ({ default: module.SubscriptionsPage })));
+const SupportReportsPage = lazy(() => import('./features/admin/SupportReportsPage'));
+const SupportReportPage = lazy(() => import('./features/admin/SupportReportsPage').then(module => ({ default: module.SupportReportPage })));
 
 const PublicSite = lazy(() => import('./features/public/PublicSite'));
 
@@ -78,6 +80,8 @@ export default function App() {
           <Route path="users" element={<UsersPage />} />
           <Route path="users/:id" element={<UserDetailPage />} />
           <Route path="audit-log" element={<AuditLogPage />} />
+          <Route path="support-reports" element={<SupportReportsPage />} />
+          <Route path="support-reports/:id" element={<SupportReportPage />} />
           <Route path="ai-accuracy" element={<AccuracyPage />} />
           <Route path="subscriptions" element={<SubscriptionsPage />} />
         </Route>
