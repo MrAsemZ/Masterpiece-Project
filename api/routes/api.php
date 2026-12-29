@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminAiAccuracyController;
 use App\Http\Controllers\Admin\AdminAuditLogController;
 use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\AdminOverviewMetricsController;
+use App\Http\Controllers\Admin\AdminSupportReportController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Api\AccountController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\Api\ReviewQueueController;
 use App\Http\Controllers\Api\RuleController;
 use App\Http\Controllers\Api\SmsSecurityController;
 use App\Http\Controllers\Api\StripeWebhookController;
+use App\Http\Controllers\Api\SupportReportController;
 use App\Http\Controllers\Api\TaxController;
 use App\Http\Controllers\Api\TaxPaymentController;
 use App\Http\Controllers\Api\TransactionController;
@@ -85,6 +87,7 @@ Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): v
     Route::get('/security/sms', [SmsSecurityController::class, 'show']);
     Route::post('/security/sms/start', [SmsSecurityController::class, 'start'])->middleware('throttle:6,1');
     Route::post('/security/sms/confirm', [SmsSecurityController::class, 'confirm']);
+    Route::post('/support-reports', [SupportReportController::class, 'store'])->middleware('throttle:6,1,support-reports');
 
     // Billing
     Route::get('/billing', BillingController::class);
@@ -105,6 +108,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'ensure.admin'])->group(func
     Route::post('/users/{user}/unsuspend', [AdminUserController::class, 'unsuspend']);
     Route::get('/audit-log', [AdminAuditLogController::class, 'index']);
     Route::get('/ai-accuracy', AdminAiAccuracyController::class);
+    Route::get('/support-reports', [AdminSupportReportController::class, 'index']);
+    Route::get('/support-reports/{supportReport}', [AdminSupportReportController::class, 'show'])->whereNumber('supportReport');
+    Route::patch('/support-reports/{supportReport}', [AdminSupportReportController::class, 'update'])->whereNumber('supportReport');
     Route::post('/impersonate/{user}', [ImpersonationController::class, 'start']);
     Route::delete('/impersonate', [ImpersonationController::class, 'stop']);
 });

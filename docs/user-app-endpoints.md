@@ -4,6 +4,17 @@ This contract covers the customer screens in `design refrence/pages/app/`, inclu
 
 The app uses localhost and Sanctum session cookies. **Session** means a signed-in customer, scoped to their own data. A read-only impersonation session may use GET routes. **Write** additionally requires an active, non-impersonated session and a valid XSRF token. The common errors are `401` for a missing session, `403` for blocked accounts or writes during impersonation, `404` for missing or out-of-scope resources, `419` for expired CSRF, and `422` for invalid input. JSON errors take the `ApiError` shape. An empty response uses nulls, empty arrays, or zero counts within the normal response type.
 
+## Support reports
+
+| Request | Input | Response |
+| --- | --- | --- |
+| `POST /api/support-reports` | Customer session, `request_key` UUID, `reply_email`, `page`, nullable `attempted_action`, `description`, and `context` | `201 {report: {id}}` on first save, `200` with the same ID on an identical retry, `409` if the key was already used for different content, `429` over the send limit. The authenticated account owns the report. |
+| `GET /api/admin/support-reports` | Admin session, optional `status=new\|resolved` and `page` | `200` paged `data`, `meta`, and `links`. Rows include report ID, description, reply address, page, status, and submission time. |
+| `GET /api/admin/support-reports/{id}` | Admin session | `200 {data}` with the report, reporter ID and name, and captured context. |
+| `PATCH /api/admin/support-reports/{id}` | Admin session, `status=new\|resolved` | `200 {data}` with the updated report. Repeating the current status does not add an audit event. |
+
+The context accepts a known page path and a browser family, viewport dimensions, app version, and UTC capture time. A customer may also include a recent request’s allowlisted action, HTTP status, and UUID reference when available. The payload has no automatic page text, page queries, or network response bodies. The report and its contact information are available through the Admin inbox. Public Contact follows its separate existing workflow.
+
 All amounts are integer cents, with signed transaction amounts. Dates use `YYYY-MM-DD`, months use `YYYY-MM`, and timestamps use ISO 8601. Category IDs are nullable for uncategorized transactions. See [API status](status-api.md) for implemented routes and pending work.
 
 | Screen | Method and path | Query or body | Response | Auth | Additional errors |
