@@ -1,4 +1,5 @@
-.workspace-tools .report-problem-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; white-space: nowrap; }
+.workspace-footer { display: flex; justify-content: flex-end; border-block-start: 1px solid var(--ledger-rule); margin-block-start: 24px; padding-block-start: 8px; }
+.workspace-footer .report-problem-trigger { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .report-dialog { width: min(560px, calc(100vw - 32px)); }
 .report-dialog > h2 { margin-inline-end: 44px; }
 .support-dialog.report-dialog .report-close { position: absolute; inset: 8px 8px auto auto; width: 44px; padding: 0; border-color: transparent; background: transparent; }
@@ -21,8 +22,6 @@
 .support-report-pages { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .support-report-card { max-width: 740px; padding: 16px 24px; }
 @media (max-width: 640px) {
-  .workspace-tools .report-problem-trigger { width: 44px; padding: 0; }
-  .workspace-tools .report-problem-trigger span { display: none; }
   .report-details > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .support-report-card { padding: 16px; }
 }
