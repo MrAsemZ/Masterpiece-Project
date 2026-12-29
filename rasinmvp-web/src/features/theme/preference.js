@@ -25,3 +25,19 @@ export function saveThemePreference(value) {
 export function applyTheme(preference, useDark = window.matchMedia(darkThemeQuery).matches) {
   document.documentElement.dataset.theme = preference === 'system' ? (useDark ? 'dark' : 'light') : preference;
 }
+
+export const motionStorageKey = 'rasin.motion';
+export const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+
+export function readMotion() {
+  try {
+    const saved = window.localStorage.getItem(motionStorageKey);
+    return saved === 'full' || saved === 'reduced' ? saved : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function applyMotion(value, reduced = window.matchMedia(reducedMotionQuery).matches) {
+  document.documentElement.dataset.motion = value === 'system' ? (reduced ? 'reduced' : 'full') : value;
+}

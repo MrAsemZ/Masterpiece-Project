@@ -65,11 +65,10 @@ export default function Landing({ start, startLabel }) {
           <li><Check size={15} aria-hidden="true" /> Optional 2026 federal estimate</li>
         </ul>
       </div>
-      <div className="hero-photo">
-        <img src={ledgerPhoto} alt="" fetchPriority="high" width="1536" height="1024" />
-        <LandingDemo category={category} approved={approved} changeCategory={changeCategory} onToggleApproval={toggleApproval} picker={picker} approvalButton={approvalButton} />
-      </div>
+      <img className="hero-photo" src={ledgerPhoto} alt="A green Rasin ledger resting on ruled paper" fetchPriority="high" width="1536" height="1024" />
     </section>
+
+    <LandingDemo category={category} approved={approved} changeCategory={changeCategory} onToggleApproval={toggleApproval} picker={picker} approvalButton={approvalButton} />
 
     <section className="press-audience landing-section" id="why-rasin" tabIndex={-1} aria-labelledby="audience-title">
       <div>

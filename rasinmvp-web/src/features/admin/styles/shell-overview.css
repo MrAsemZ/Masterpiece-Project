@@ -197,6 +197,29 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.admin-shell .overview-metric-grid > .overview-metric {
+  background: var(--card);
+  padding: clamp(14px, 1.6vw, 22px);
+  gap: 12px;
+}
+.overview-metric-label {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 560;
+}
+.overview-metric-label svg { flex: none; color: var(--viz-blue); }
+.overview-metric:nth-child(2) svg, .overview-supplement-grid svg { color: var(--viz-teal); }
+.overview-metric:nth-child(3) svg { color: var(--viz-coral); }
+.overview-metric:nth-child(5) svg, .overview-supplement-grid .overview-metric:nth-child(3) svg { color: var(--viz-violet); }
+.admin-shell .overview-metric-value strong { max-width: 100%; overflow-wrap: anywhere; }
+.admin-shell .admin-statement-title { font-size: clamp(23px,2vw,28px); }
+@media (max-width: 460px) {
+  .admin-shell .overview-metric-grid > .overview-metric { padding: 12px 10px; }
+  .overview-metric-label { font-size: 13px; gap: 6px; }
+}
 
 @media (max-width: 640px) {
   .overview-metric-grid {

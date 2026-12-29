@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Category;
+use App\Models\Transaction;
+use App\Models\User;
+use App\Services\Review\PurchaseAutoApproval;
+use Database\Seeders\CategorySeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+
+class PurchaseRulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+    private Category $meals;
+    private int $accountId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(now('UTC')->setDate(2026, 10, 1)->startOfDay());
+        $this->seed(CategorySeeder::class);
+        $this->owner = User::factory()->create();
+        $this->actingAs($this->owner);
+        $this->meals = Category::whereNull('user_id')->where('name', 'Meals')->sole();
+        $this->accountId = $this->owner->accounts()->create(['name' => 'Bank', 'type' => 'asset', 'code' => '1000'])->id;
+        $this->owner->accounts()->create([
+            'name' => 'Meals', 'type' => 'expense', 'code' => $this->meals->account_code, 'category_id' => $this->meals->id,
+        ]);
+    }
+
+    public function test_meals_requires_consent_fresh_ai_suggestion_and_inclusive_threshold(): void
+    {
+        $old = $this->purchase('before', 100);
+        $rule = $this->postJson('/api/purchase-rules', ['kind' => 'meals'])->assertCreated()
+            ->assertJsonPath('rule.enabled', false)->json('rule.id');
+        $paused = $this->purchase('paused', 100);
+        app(PurchaseAutoApproval::class)->apply($this->owner->id, $paused->id, true);
+        $this->assertSame('pending', $paused->fresh()->status);
+        $this->patchJson("/api/purchase-rules/{$rule}", ['enabled' => true])->assertOk()
+            ->assertJsonPath('rule.first_purchase_date', '2026-10-02');
+
+        $exact = $this->purchase('exact', 95);
+        $skips = [$old, $this->purchase('low', 94), $this->purchase('keyword', 100, 'rule'),
+            $this->purchase('same day', 99, date: '2026-10-01'), $this->purchase('changed by bank', 99, bankState: 'needs_attention')];
+        foreach ([$exact, ...$skips, $exact] as $row) {
+            app(PurchaseAutoApproval::class)->apply($this->owner->id, $row->id, true);
+        }
+        $this->assertSame('approved', $exact->fresh()->status);
+        $this->assertSame(1, $exact->journalEntries()->count());
+        foreach ($skips as $row) {
+            $this->assertSame('pending', $row->fresh()->status);
+        }
+        $this->getJson('/api/transactions?status=approved')->assertOk()
+            ->assertJsonPath('data.0.auto_approval', ['rule_id' => $rule, 'kind' => 'meals']);
+        $actor = User::factory()->create();
+        $this->actingAs($actor)->patchJson("/api/purchase-rules/{$rule}", ['enabled' => false])->assertNotFound();
+        $this->getJson('/api/purchase-rules')->assertExactJson(['data' => []]);
+    }
+
+    public function test_recurring_rule_imports_only_the_exact_match_and_skips_duplicates_after_full_ingest(): void
+    {
+        config(['queue.default' => 'sync']);
+        $rule = $this->postJson('/api/purchase-rules', [
+            'kind' => 'recurring', 'merchant' => 'Tea House', 'amount_cents' => 1200, 'category_id' => $this->meals->id,
+        ])->assertCreated()->json('rule.id');
+        $this->patchJson("/api/purchase-rules/{$rule}", ['enabled' => true])->assertOk();
+        $file = UploadedFile::fake()->createWithContent('purchases.csv', implode("\n", [
+            'date,description,merchant,amount',
+            '2026-10-02,Exact recurring,  TEA   HOUSE  ,-12.00',
+            '2026-10-03,Different amount,Tea House,-12.01',
+            '2026-10-04,Repeat,Tea House,-12.00',
+            '2026-10-04,Repeat,Tea House,-12.00',
+        ])."\n");
+        $this->postJson('/api/imports', ['account_id' => $this->accountId, 'file' => $file])->assertAccepted();
+        $this->assertSame(1, $this->owner->transactions()->where('status', 'approved')->count());
+        $this->assertSame(3, $this->owner->transactions()->where('status', 'pending')->count());
+        $this->patchJson("/api/purchase-rules/{$rule}", ['enabled' => false])->assertOk()->assertJsonPath('rule.enabled', false);
+        $later = $this->purchase('after pause', 100, merchant: 'Tea House', amount: -1200);
+        app(PurchaseAutoApproval::class)->apply($this->owner->id, $later->id, true);
+        $this->assertSame('pending', $later->fresh()->status);
+    }
+
+    public function test_custom_ai_rule_accepts_85_and_approves_only_at_or_above_the_saved_threshold(): void
+    {
+        $definition = ['kind' => 'ai_category', 'category_id' => $this->meals->id];
+        $this->postJson('/api/purchase-rules', $definition + ['minimum_confidence' => 84])->assertUnprocessable();
+        $this->postJson('/api/purchase-rules', $definition + ['minimum_confidence' => 101])->assertUnprocessable();
+        $rule = $this->postJson('/api/purchase-rules', $definition + ['minimum_confidence' => 95])
+            ->assertCreated()->json('rule.id');
+        $this->patchJson("/api/purchase-rules/{$rule}", $definition + ['minimum_confidence' => 85])
+            ->assertOk()->assertJsonPath('rule.enabled', false)->assertJsonPath('rule.minimum_confidence', 85);
+        $this->patchJson("/api/purchase-rules/{$rule}", ['enabled' => true])->assertOk();
+
+        $atThreshold = $this->purchase('at threshold', 85);
+        $belowThreshold = $this->purchase('below threshold', 84);
+        foreach ([$atThreshold, $belowThreshold] as $purchase) {
+            app(PurchaseAutoApproval::class)->apply($this->owner->id, $purchase->id, true);
+        }
+        $this->assertSame('approved', $atThreshold->fresh()->status);
+        $this->assertSame(1, $atThreshold->journalEntries()->count());
+        $this->assertSame('pending', $belowThreshold->fresh()->status);
+    }
+
+    private function purchase(string $name, int $confidence, string $source = 'ai', string $date = '2026-10-02',
+        ?string $bankState = null, ?string $merchant = null, int $amount = -525): Transaction
+    {
+        $row = $this->owner->transactions()->create([
+            'account_id' => $this->accountId, 'transacted_at' => $date, 'description' => $name,
+            'merchant' => $merchant, 'amount_cents' => $amount, 'fingerprint' => hash('sha256', $name),
+            'status' => 'pending', 'bank_feed_state' => $bankState,
+        ]);
+        $row->suggestions()->create([
+            'user_id' => $this->owner->id, 'status' => 'pending', 'source' => $source,
+            'ai_model' => $source === 'ai' ? 'fixture-ai' : 'keyword-rules', 'confidence' => $confidence,
+            'suggested_category_id' => $this->meals->id,
+        ]);
+
+        return $row;
+    }
+}

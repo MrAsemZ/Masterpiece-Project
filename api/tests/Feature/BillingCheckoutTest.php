@@ -39,13 +39,12 @@ class BillingCheckoutTest extends TestCase
         $customer = User::factory()->create();
         $admin = User::factory()->create(['is_admin' => true]);
 
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
-        $this->postJson('/api/admin/impersonate/' . $customer->id)->assertOk();
+        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($customer, 'web')
+            ->withSession(['admin_impersonator_id' => $admin->id]);
 
         $this->postJson('/api/billing/checkout')
             ->assertForbidden()
-            ->assertJsonPath('message', 'Writes are blocked while impersonating.');
+            ->assertJsonPath('message', 'Customer impersonation is paused.');
     }
 
     public function test_checkout_rejects_live_credentials(): void

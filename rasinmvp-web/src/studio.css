@@ -1,0 +1,59 @@
+:root {
+  --viz-teal: #006c5a;
+  --viz-blue: #245ca8;
+  --viz-violet: #7143a2;
+  --viz-coral: #a73938;
+  --tint-teal: #ddf3e9;
+  --tint-blue: #e5efff;
+  --tint-violet: #f1eafb;
+  --tint-coral: #ffe9e3;
+}
+:root[data-theme="dark"] {
+  --viz-teal: #6fe3bd;
+  --viz-blue: #98c6ff;
+  --viz-violet: #d6b4ff;
+  --viz-coral: #ffaaa1;
+  --tint-teal: #173f34;
+  --tint-blue: #193650;
+  --tint-violet: #38294b;
+  --tint-coral: #4a2928;
+}
+
+body, input, button, select, textarea { font-variant-numeric: tabular-nums; }
+textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 3px solid var(--viz-blue); outline-offset: 3px; }
+.appearance-panel { max-height: var(--radix-popover-content-available-height); overflow-y: auto; }
+.appearance-panel .theme-picker, .settings-section .theme-picker { justify-content: space-between; }
+.appearance-panel .theme-picker select { min-width: 128px; }
+.settings-section .motion-picker { margin-top: 12px; }
+:where(.appearance-trigger, .appearance-title button):hover { border-color: var(--primary); }
+.customer-shell .customer-main :is(.page-title,.ir-page>header) h1,
+.admin-shell .page-title h1 { font-size: clamp(32px, 3.55vw, 48px); }
+.customer-sidebar .brand svg, .desktop-sidebar .brand svg { color: #aff1cd; }
+.customer-sidebar .customer-nav a[aria-current="page"],
+.desktop-sidebar .side-nav a[aria-current="page"] { box-shadow: inset 3px 0 #aceac4; }
+
+@keyframes studio-loading { from { opacity: 0; } to { opacity: 1; } }
+@keyframes studio-open {
+  from { opacity: .5; translate: 0 4px; }
+  to { opacity: 1; translate: 0; }
+}
+@keyframes studio-close { to { opacity: 0; } }
+:root[data-motion="full"] {
+  & :where(button, a, summary, input, select, textarea) {
+    transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out;
+  }
+  & :is(.skeleton-table,.state-loading) { animation: studio-loading 150ms 200ms both; }
+  & :is(.appearance-panel, [role="dialog"], [role="alertdialog"])[data-state="open"],
+  & :is(.customer-main,.admin-main) > :is(section,article,div):first-child:not([role="alert"]) {
+    animation: studio-open 160ms ease-out;
+  }
+  & :is(.appearance-panel,[role="dialog"],[role="alertdialog"])[data-state="closed"] {
+    animation: studio-close 150ms ease-in;
+  }
+}
+@media (max-width: 640px) {
+  .appearance-panel :is(select,button), .settings-section select { font-size: 16px; min-height: 44px; }
+  .appearance-trigger, .appearance-title button { min-width: 44px; min-height: 44px; justify-content: center; }
+  .appearance-panel .theme-picker select { min-width: 0; }
+  :is(.customer-main, .admin-main, .customer-auth-page, .press) :is(input, select, textarea) { font-size: 16px; }
+}

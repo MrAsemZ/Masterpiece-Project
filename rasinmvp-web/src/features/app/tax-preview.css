@@ -35,3 +35,6 @@
   .tax-page .support-actions { gap: 8px; }
   .tax-page .support-actions .button { width: 100%; }
 }
+.tax-readiness { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-block: 16px; padding: 16px; background: var(--green-tint); border-radius: 10px; }
+.tax-readiness p { margin: 0; }
+.tax-readiness a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

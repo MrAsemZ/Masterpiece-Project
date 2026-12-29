@@ -1,0 +1,37 @@
+.purchase-rules { display: grid; gap: 20px; container-type: inline-size; }
+.purchase-rule-scope { max-inline-size: 68ch; }
+.purchase-rule-scope a { text-decoration: underline; text-underline-offset: 3px; }
+.purchase-rule-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.purchase-rule-list, .purchase-rule-card, .purchase-rule-form, .purchase-rule-form fieldset {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.purchase-rule-form fieldset { border: 0; margin: 0; padding: 0; }
+.purchase-rule-form label, .purchase-rule-field { display: grid; gap: 6px; }
+.purchase-rule-form :is(input, select), .purchase-rule-filter select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.purchase-rule-top, .purchase-rule-actions, .purchase-rule-filter { display: flex; flex-wrap: wrap; gap: 12px; }
+.purchase-rule-top { justify-content: space-between; align-items: center; }
+.purchase-rule-card h3 { overflow-wrap: anywhere; font-size: 16px; }
+.purchase-rule-filter { align-items: center; }
+.purchase-rule-filter select { width: auto; max-width: 100%; }
+.purchase-rules [role="status"]:empty { display: none; }
+.purchase-rule-dialog { max-height: calc(100dvh - 32px); overflow: auto; overflow-wrap: anywhere; }
+.purchase-rule-dialog .purchase-rule-form { margin-block-start: 14px; }
+.purchase-rule-dialog .dialog-actions { flex-wrap: wrap; }
+@container (max-width: 44rem) {
+  .purchase-rule-layout { grid-template-columns: minmax(0, 1fr); }
+}

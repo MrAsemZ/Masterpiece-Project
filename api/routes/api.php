@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\PlaidWebhookController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ReviewQueueController;
 use App\Http\Controllers\Api\RuleController;
+use App\Http\Controllers\Api\PurchaseRuleController;
 use App\Http\Controllers\Api\SmsSecurityController;
 use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\SupportReportController;
@@ -33,23 +34,25 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
-    $user = $request->user();
     $adminId = $request->hasSession() ? $request->session()->get('admin_impersonator_id') : null;
-    $impersonating = null;
-
     if ($adminId !== null) {
         $admin = User::query()->find($adminId);
-        $impersonating = $admin ? [
-            'admin' => ['id' => $admin->getKey(), 'name' => $admin->name],
-            'read_only' => true,
-        ] : null;
+        abort_unless($admin?->is_admin, 403, 'Customer impersonation is paused.');
+
+        return response()->json([
+            'user' => ['id' => 0, 'name' => 'Customer preview', 'business_name' => '', 'email' => '', 'is_admin' => false],
+            'impersonating' => [
+                'admin' => ['id' => $admin->getKey(), 'name' => $admin->name],
+                'read_only' => true,
+            ],
+        ]);
     }
 
     return response()->json([
-        'user' => $user->only(['id', 'name', 'business_name', 'email', 'is_admin']),
-        'impersonating' => $impersonating,
+        'user' => $request->user()->only(['id', 'name', 'business_name', 'email', 'is_admin']),
+        'impersonating' => null,
     ]);
-})->middleware('auth:sanctum');
+})->middleware('auth:sanctum')->name('session.user');
 
 Route::post('/bank-connections/plaid/webhook', PlaidWebhookController::class);
 
@@ -57,6 +60,8 @@ Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): v
     Route::get('/bank-connections', [PlaidConnectionController::class, 'index']);
     Route::post('/bank-connections/plaid/link-token', [PlaidConnectionController::class, 'linkToken']);
     Route::post('/bank-connections/plaid', [PlaidConnectionController::class, 'store']);
+    Route::post('/bank-connections/{connection}/repair', [PlaidConnectionController::class, 'linkToken'])->whereNumber('connection');
+    Route::post('/bank-connections/{connection}/disconnect', [PlaidConnectionController::class, 'disconnect'])->whereNumber('connection');
     Route::post('/bank-connections/{connection}/sync', [PlaidConnectionController::class, 'sync'])->whereNumber('connection');
     Route::get('/accounts', [AccountController::class, 'index']);
     Route::post('/accounts', [AccountController::class, 'store']);
@@ -73,9 +78,17 @@ Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): v
     Route::get('/categories', [CategoryController::class, 'index']);
     Route::post('/categories', [CategoryController::class, 'store']);
     Route::patch('/categories/{category}', [CategoryController::class, 'update'])->whereNumber('category');
+    Route::get('/book-status', [AccountController::class, 'status']);
+    Route::post('/review-queue/{transaction}/suggest', [ReviewQueueController::class, 'suggest'])
+        ->whereNumber('transaction')->middleware('throttle:10,1');
     Route::get('/dashboard', DashboardController::class);
     Route::get('/tax-estimate', TaxController::class);
+    Route::get('/rules', [RuleController::class, 'index']);
     Route::post('/rules', [RuleController::class, 'store']);
+    Route::patch('/rules/{rule}', [RuleController::class, 'update'])->whereNumber('rule');
+    Route::get('/purchase-rules', [PurchaseRuleController::class, 'index']);
+    Route::post('/purchase-rules', [PurchaseRuleController::class, 'store']);
+    Route::patch('/purchase-rules/{rule}', [PurchaseRuleController::class, 'update'])->whereNumber('rule');
     Route::get('/tax-payments', [TaxPaymentController::class, 'index']);
     Route::post('/tax-payments', [TaxPaymentController::class, 'store']);
     Route::get('/chart-of-accounts', ChartOfAccountsController::class);

@@ -1,0 +1,16 @@
+.book-warning { display: grid; gap: 10px; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--ledger-rule); border-inline-start: 4px solid currentColor; border-radius: 12px; }
+.book-warning :is(p, h2) { margin: 0; }
+.book-warning h2 { font-size: 1.1rem; }
+.book-warning > div { display: flex; gap: 12px 20px; align-items: center; flex-wrap: wrap; }
+.book-warning a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.book-warning .book-checks:empty { display: none; }
+.book-warning .book-checks { font-variant-numeric: tabular-nums; }
+.book-warning .book-checks a { padding-block: 6px; }
+.book-inspection, .book-references { display: grid; min-width: 0; gap: 10px; }
+.book-inspection button { white-space: normal; height: auto; min-height: 40px; text-align: start; }
+.book-references { margin-top: 12px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.book-references ul { padding: 0; margin: 0; list-style: none; border-block-start: 1px solid var(--ledger-rule); }
+.book-references li { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: baseline; padding-block: 10px; border-block-end: 1px solid var(--ledger-rule); }
+.book-references strong { flex: 1 1 10rem; overflow-wrap: anywhere; }
+.book-references nav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+@media (max-width: 640px) { .book-references li span { flex-basis: 100%; } }

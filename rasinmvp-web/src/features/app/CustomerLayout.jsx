@@ -1,13 +1,13 @@
 import LedgerMark from '../../components/ui/LedgerMark';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { House, Landmark, ListChecks, Rows3, NotebookTabs, Calendar, MessagesSquare, Menu, PanelTop, Upload, UserRound, CircleHelp, LogOut } from 'lucide-react';
+import { House, Landmark, ListChecks, Rows3, NotebookTabs, Calendar, MessagesSquare, Menu, PanelTop, Upload, UserRound, CircleHelp, LogOut, ListFilter } from 'lucide-react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { adminApi } from '../admin/api';
 import { ActionButton } from './shared';
 import { useAppData } from './data';
-import { Button } from '../../components/ui';
+import { Button, StatePanel } from '../../components/ui';
 import Appearance from '../theme/Appearance';
 import ReportProblem from '../support/ReportProblem';
 import * as Popover from '@radix-ui/react-popover';
@@ -15,14 +15,14 @@ import './customer-shell.css';
 
 const links = [
   ['', 'Dashboard', House], ['bank-connections', 'Bank connections', Landmark], ['import', 'Import', Upload],
-  ['review', 'Review Queue', ListChecks], ['transactions', 'Transactions', Rows3],
+  ['review', 'Review Queue', ListChecks], ['transactions', 'Transactions', Rows3], ['rules', 'Rules', ListFilter],
   ['accounts', 'Chart of Accounts', NotebookTabs], ['tax', 'Tax Estimate', Calendar], ['assistant', 'AI Assistant', MessagesSquare],
 ];
 
 export default function CustomerLayout() {
   const { auth, loading, refresh, signOut } = useAuth();
   const navigate = useNavigate();
-  const queue = useAppData('review', undefined, { enabled: !!auth && !auth.user.is_admin });
+  const queue = useAppData('review', undefined, { enabled: !!auth && !auth.user.is_admin && !auth.impersonating });
   const queryClient = useQueryClient();
   const { pathname, hash } = useLocation();
   useEffect(() => {
@@ -33,7 +33,7 @@ export default function CustomerLayout() {
       const refreshed = event.detail?.refreshedPage;
       void queryClient.invalidateQueries({
         queryKey: ['customer'],
-        predicate: ({ queryKey: [, key, params] }) => key !== 'review' || (params?.page ?? 1) !== refreshed,
+        predicate: ({ queryKey: [, key, params] }) => key !== 'review' || !!params?.bulk_eligible || !!params?.from || (params?.page ?? 1) !== refreshed,
       });
     };
     window.addEventListener('customer-data-changed', refreshData);
@@ -47,10 +47,15 @@ export default function CustomerLayout() {
   if (auth.user.is_admin && !auth.impersonating) return <Navigate to="/admin" replace />;
   async function exit() {
     setBusy(true); setError('');
-    try { await adminApi.stopImpersonation(); await refresh(); navigate('/admin/users'); }
+    try { await adminApi.stopImpersonation(); await refresh(); }
     catch { setError('Could not exit this session. Try again.'); }
     finally { setBusy(false); }
   }
+  if (auth.impersonating) return <main className="customer-main customer-preview-paused">
+    <StatePanel title="Customer preview is paused" detail="Return to administration to continue."
+      action={<Button variant="primary" disabled={busy} onClick={() => void exit()}>{busy ? 'Returning…' : 'Return to administration'}</Button>} />
+    {error && <p role="alert" className="form-error">{error}</p>}
+  </main>;
   async function logout() {
     try { await signOut(); navigate('/login'); }
     catch { setError('Could not log out. Try again.'); }
@@ -88,7 +93,6 @@ export default function CustomerLayout() {
           </div>
         </div>
       </header>
-      {auth.impersonating && <div className="impersonation-banner" role="status" id="customer-readonly"><strong>Viewing as {auth.user.name}, read-only.</strong><span>Read-only: nothing you do here can change this user's data.</span><Button disabled={busy} onClick={() => void exit()}>Exit</Button></div>}
       {error && <p role="alert" className="form-error">{error}</p>}<Outlet />
     </main>
   </div>;

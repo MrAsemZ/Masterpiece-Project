@@ -26,4 +26,9 @@ class PlaidConnection extends Model
     {
         return $this->hasMany(Transaction::class);
     }
+
+    public function accounts(): HasMany
+    {
+        return $this->hasMany(Account::class);
+    }
 }

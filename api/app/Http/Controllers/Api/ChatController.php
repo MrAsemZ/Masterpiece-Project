@@ -15,12 +15,14 @@ class ChatController extends Controller
     public function index(Request $request, AssistantResponder $assistant): JsonResponse
     {
         $data = $request->validate([
+            'before_id' => ['sometimes', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'between:1,100'],
         ]);
         $user = $request->user();
         $available = $user->transactions()->where('status', 'approved')->exists();
         $messages = $user->chatMessages()->whereIn('role', ['user', 'assistant'])
+            ->when($data['before_id'] ?? null, fn ($query, $before) => $query->where('id', '<', $before))
             ->orderByDesc('id')->paginate($data['per_page'] ?? 25);
 
         return response()->json(CustomerPage::make($messages, AssistantMessageResource::make(...)) + [

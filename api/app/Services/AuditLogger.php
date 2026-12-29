@@ -132,7 +132,8 @@ class AuditLogger
         $safe = [];
 
         foreach ($values as $key => $value) {
-            if (preg_match('/password|remember.?token|two.?factor|secret|recovery.?code|api.?key|access.?token/i', (string) $key)) {
+            if (in_array($key, ['content', 'sms_phone', 'metadata'], true)
+                || preg_match('/password|remember.?token|two.?factor|secret|recovery.?code|api.?key|access.?token/i', (string) $key)) {
                 continue;
             }
 

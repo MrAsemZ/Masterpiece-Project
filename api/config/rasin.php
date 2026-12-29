@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
     'admin_email' => env('ADMIN_EMAIL', ''),
     'admin_password' => env('ADMIN_PASSWORD', ''),
     'categorizer' => env('RASIN_CATEGORIZER', 'rule'),
@@ -19,8 +20,10 @@ return [
         'verify_service_sid' => env('TWILIO_VERIFY_SERVICE_SID'),
     ],
     'plaid' => [
+        'base_url' => 'https://sandbox.plaid.com',
         'client_id' => env('PLAID_CLIENT_ID'),
         'secret' => env('PLAID_SANDBOX_SECRET'),
+        'catch_up' => env('RASIN_PLAID_CATCH_UP', false),
         'webhook_url' => env('PLAID_WEBHOOK_URL'),
     ],
     'stripe' => [

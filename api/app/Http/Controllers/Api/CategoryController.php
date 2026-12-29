@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\CategoryResource;
 use App\Models\Category;
+use App\Services\Accounting\LedgerAccountResolver;
 use App\Services\CustomCategoryCreator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,9 +13,17 @@ use Illuminate\Support\Facades\DB;
 
 class CategoryController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, LedgerAccountResolver $resolver): JsonResponse
     {
-        $categories = Category::query()->visibleTo($request->user())->where('is_active', true)->orderBy('name')->get();
+        $user = $request->user();
+        $categories = Category::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get();
+        $accounts = $user->accounts()->where('is_active', true)->get(['id', 'type', 'code', 'category_id'])
+            ->groupBy(fn ($account) => $account->category_id ?? 0);
+        foreach ($categories as $category) {
+            $matches = $accounts->get($category->kind === 'excluded' ? 0 : $category->id, collect())
+                ->filter(fn ($account) => $resolver->matches($category, $account));
+            $category->setAttribute('record_account_id', $matches->count() === 1 ? $matches->first()->id : null);
+        }
 
         return response()->json(['data' => CategoryResource::collection($categories)]);
     }

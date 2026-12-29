@@ -19,6 +19,13 @@ class GeminiCategorizer
 
     public function __construct(private GeminiClient $client) {}
 
+    private string $outcome = 'manual';
+
+    public function outcome(): string
+    {
+        return $this->outcome;
+    }
+
     public function enabled(): bool
     {
         return config('rasin.categorizer') === 'gemini' && $this->client->configured();
@@ -36,6 +43,7 @@ class GeminiCategorizer
 
     public function suggest(Transaction $transaction): ?array
     {
+        $this->outcome = 'manual';
         if (! $this->enabled() || $this->client->sensitive($transaction->description)
             || $this->client->sensitive($transaction->merchant ?? '')) {
             return null;
@@ -58,7 +66,13 @@ class GeminiCategorizer
         ];
         $input = json_encode($this->input($transaction), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $text = $this->client->generate(self::INSTRUCTIONS, $input, $schema);
+        $this->outcome = $this->client->transientFailure() ? 'transient' : 'unavailable';
         $answer = json_decode($text ?? '', true);
+        if (($answer['category'] ?? null) === 'No match') {
+            $this->outcome = 'no_match';
+
+            return null;
+        }
         if (! is_array($answer) || count($answer) !== 3
             || ! is_string($answer['category'] ?? null) || ! $categories->has($answer['category'])
             || ! is_int($answer['confidence'] ?? null) || $answer['confidence'] < 0 || $answer['confidence'] > 100

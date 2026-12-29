@@ -31,19 +31,15 @@ class BillingControllerTest extends TestCase
         $this->actingAs($admin)->getJson('/api/billing')->assertForbidden();
     }
 
-    public function test_billing_read_only_during_impersonation(): void
+    public function test_billing_reads_and_writes_are_blocked_during_legacy_impersonation(): void
     {
         $customer = User::factory()->create();
         $admin = User::factory()->create(['is_admin' => true]);
 
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
-        $this->postJson('/api/admin/impersonate/' . $customer->id)->assertOk();
+        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($customer, 'web')
+            ->withSession(['admin_impersonator_id' => $admin->id]);
 
-        // GET should work
-        $this->getJson('/api/billing')->assertOk();
-
-        // POST should be forbidden
+        $this->getJson('/api/billing')->assertForbidden();
         $this->postJson('/api/billing/portal')->assertForbidden();
         $this->getJson('/api/billing/invoices/in_test123/receipt')->assertForbidden();
     }
@@ -192,13 +188,12 @@ class BillingControllerTest extends TestCase
         $customer = User::factory()->create();
         $admin = User::factory()->create(['is_admin' => true]);
 
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
-        $this->postJson('/api/admin/impersonate/' . $customer->id)->assertOk();
+        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($customer, 'web')
+            ->withSession(['admin_impersonator_id' => $admin->id]);
 
         $this->postJson('/api/billing/portal')
             ->assertForbidden()
-            ->assertJsonPath('message', 'Writes are blocked while impersonating.');
+            ->assertJsonPath('message', 'Customer impersonation is paused.');
     }
 
     public function test_portal_requires_stripe_customer(): void

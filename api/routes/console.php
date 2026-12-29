@@ -1,5 +1,7 @@
 <?php
 
+use App\Jobs\SyncPlaidConnection;
+use App\Models\PlaidConnection;
 use App\Services\Notifications\DailyDigestSender;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Inspiring;
@@ -19,3 +21,11 @@ Artisan::command('rasin:digest', function (DailyDigestSender $digests): int {
 
 Schedule::command('rasin:digest')->everyFiveMinutes()->withoutOverlapping()
     ->when(fn () => DailyDigestSender::available());
+
+Schedule::call(function () {
+    PlaidConnection::query()->whereIn('status', ['connected', 'pending'])
+        ->whereHas('user', fn ($users) => $users->customers()->whereNull('suspended_at')->whereNull('anonymized_at'))
+        ->where(fn ($query) => $query->whereNull('last_synced_at')->orWhere('last_synced_at', '<=', now()->subHours(6)))
+        ->eachById(fn ($item) => SyncPlaidConnection::dispatch($item->id));
+})->name('rasin:bank-catch-up')->hourly()->withoutOverlapping()
+    ->when(fn () => config('rasin.plaid.catch_up') && config('queue.default') !== 'sync');

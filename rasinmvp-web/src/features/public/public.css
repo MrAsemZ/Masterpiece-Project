@@ -88,21 +88,17 @@
 .hero-facts li { display: flex; align-items: center; gap: 6px; }
 .hero-facts svg { color: var(--viz-teal); flex: none; }
 .hero-photo {
+  display: block;
   min-width: 0;
-  min-height: clamp(452px, 40vw, 570px);
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: clamp(18px, 2.2vw, 36px);
+  width: 100%;
+  height: auto;
   border-radius: 8px;
-  background: var(--nav-surface);
 }
-.hero-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 38% 49%; border-radius: inherit; z-index: -1; }
 .review-slip {
-  width: min(100%, 410px);
+  width: min(100%, 500px);
   min-width: 0;
+  margin-inline: auto;
+  margin-bottom: clamp(38px, 5vw, 72px);
   display: grid;
   gap: 12px;
   background: var(--card);
@@ -111,7 +107,7 @@
   border-top: 3px solid var(--primary);
   padding: clamp(15px, 1.6vw, 24px);
   border-radius: 6px;
-  box-shadow: 0 10px 30px rgb(12 27 19 / 24%);
+  box-shadow: 0 8px 25px rgb(12 27 19 / 9%);
   scroll-margin-block: 20px;
 }
 .slip-heading, .tour-heading, .sample-purchase, .sample-suggestion > div, .tour-selection { display: flex; align-items: center; gap: 10px; }
@@ -277,7 +273,5 @@ table.sample-journal tfoot :is(th, td) { border-bottom: 3px double var(--border-
   .press-actions { gap: 8px 14px; }
   .press-actions .press-button { padding-inline: 12px; }
   .press-actions .text-action { font-size: 14px; gap: 5px; }
-  .hero-photo { min-height: 0; padding: 54px 11px 12px; justify-content: center; }
-  .review-slip { width: 100%; }
   .press-footer nav { gap: 8px 16px; }
 }

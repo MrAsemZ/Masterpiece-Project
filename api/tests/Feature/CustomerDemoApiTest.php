@@ -50,18 +50,18 @@ class CustomerDemoApiTest extends TestCase
         $this->patchJson("/api/review-queue/{$coffee->id}/category", ['category_id' => $travel->id])
             ->assertOk()->assertJsonPath('transaction.status', 'pending')->assertJsonPath('transaction.category_id', $travel->id);
         $this->assertSame(++$before, AuditLog::count());
-        $this->postJson("/api/review-queue/{$coffee->id}/approve", ['category_id' => $travel->id])
+        $this->postJson("/api/review-queue/{$coffee->id}/approve", ['revision' => $this->revision($coffee), 'category_id' => $travel->id])
             ->assertOk()->assertJsonPath('transaction.status', 'approved')->assertJsonPath('transaction.category.name', 'Travel');
         $this->assertSame($before += 2, AuditLog::count());
         $this->assertDatabaseHas('suggestions', ['transaction_id' => $coffee->id, 'suggested_category_id' => $meals->id, 'approved_category_id' => $travel->id]);
-        $this->postJson('/api/review-queue/approve-bulk', ['transaction_ids' => [$coffee->id, $unmatched->id, $income->id]])
+        $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$coffee->id, $unmatched->id, $income->id]))
             ->assertOk()->assertExactJson([
                 'approved_transaction_ids' => [$income->id],
                 'skipped_transaction_ids' => [$coffee->id, $unmatched->id],
             ]);
         $this->assertSame($before += 2, AuditLog::count());
         $this->assertSame($income->suggestions()->first()->suggested_category_id, $income->suggestions()->first()->approved_category_id);
-        $this->postJson("/api/review-queue/{$coffee->id}/approve", ['category_id' => $travel->id])->assertConflict();
+        $this->postJson("/api/review-queue/{$coffee->id}/approve", ['revision' => $this->revision($coffee), 'category_id' => $travel->id])->assertConflict();
         $this->assertSame($before, AuditLog::count());
 
         $this->getJson('/api/imports/'.$batch)->assertJsonPath('batch.pending_review_count', 1);
@@ -101,9 +101,9 @@ class CustomerDemoApiTest extends TestCase
         $this->getJson('/api/transactions?category_id='.$otherCategory->id)->assertNotFound();
         $this->getJson('/api/transactions?account_id='.$transaction->account_id)->assertNotFound();
         $this->getJson('/api/transactions?import_batch_id='.$ownBatch)->assertOk()->assertJsonPath('total', 3);
-        $this->postJson("/api/review-queue/{$transaction->id}/approve", ['category_id' => $category->id])->assertNotFound();
-        $this->postJson("/api/review-queue/{$ownTransaction->id}/approve", ['category_id' => $otherCategory->id])->assertNotFound();
-        $this->postJson('/api/review-queue/approve-bulk', ['transaction_ids' => [$ownTransaction->id, $transaction->id]])->assertNotFound();
+        $this->postJson("/api/review-queue/{$transaction->id}/approve", ['revision' => $this->revision($transaction), 'category_id' => $category->id])->assertNotFound();
+        $this->postJson("/api/review-queue/{$ownTransaction->id}/approve", ['revision' => $this->revision($ownTransaction), 'category_id' => $otherCategory->id])->assertNotFound();
+        $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$ownTransaction->id, $transaction->id]))->assertNotFound();
         $this->assertSame('pending', $ownTransaction->fresh()->status);
         $this->getJson('/api/review-queue')->assertOk()->assertJsonPath('counts.pending', 3);
 
@@ -112,15 +112,14 @@ class CustomerDemoApiTest extends TestCase
         $this->assertSame($auditCount, AuditLog::count());
     }
 
-    public function test_customer_reads_and_writes_respect_the_real_impersonation_session(): void
+    public function test_customer_reads_and_writes_are_blocked_for_a_legacy_impersonation_session(): void
     {
         $customer = User::factory()->create();
         $admin = User::factory()->create(['is_admin' => true]);
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
+        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($customer, 'web')
+            ->withSession(['admin_impersonator_id' => $admin->id]);
         $auditCount = AuditLog::count();
-        $this->postJson('/api/admin/impersonate/'.$customer->id)->assertOk();
-        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('pending_review_count', 0);
+        $this->getJson('/api/dashboard')->assertForbidden();
         $this->postJson('/api/review-queue/1/approve', ['category_id' => 1])->assertForbidden();
         $this->postJson('/api/categories', ['name' => 'Blocked', 'kind' => 'expense'])->assertForbidden();
         $this->assertSame($auditCount, AuditLog::count());

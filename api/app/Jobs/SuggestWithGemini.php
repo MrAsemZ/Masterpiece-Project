@@ -5,6 +5,9 @@ namespace App\Jobs;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Services\Categorization\GeminiCategorizer;
+use App\Services\Categorization\SuggestionProgress;
+use App\Services\Review\ReviewRevision;
+use App\Services\Review\PurchaseAutoApproval;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -13,41 +16,95 @@ class SuggestWithGemini implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 1;
+    public int $tries = 3;
+    public array $backoff = [15, 60];
 
-    public function __construct(public int $transactionId, public int $userId) {}
+    public ?string $revision = null;
+
+    public ?string $bankInput = null;
+    public bool $newPurchase = false;
+    public ?int $keywordCategory = null;
+
+    public function __construct(
+        public int $transactionId,
+        public int $userId,
+        ?string $revision = null,
+        ?string $bankInput = null,
+        bool $newPurchase = false,
+        ?int $keywordCategory = null,
+    ) {
+        $this->revision = $revision;
+        $this->bankInput = $bankInput;
+        $this->newPurchase = $newPurchase;
+        $this->keywordCategory = $keywordCategory;
+    }
 
     public function handle(GeminiCategorizer $categorizer): void
     {
         if (! $categorizer->enabled()) {
+            SuggestionProgress::record($this->userId, [$this->transactionId], 'unavailable');
+
             return;
         }
 
         $snapshot = $this->unmatched();
-        if ($snapshot === null) {
+        if ($snapshot === null
+            || ($this->keywordCategory !== null && ! app(PurchaseAutoApproval::class)->wantsAiConfirmation($snapshot, $this->keywordCategory))
+            || ($this->bankInput !== null && ! hash_equals($this->bankInput, ReviewRevision::bankInput($snapshot)))
+            || ($this->revision !== null && ! hash_equals($this->revision, ReviewRevision::for($snapshot)))) {
             return;
         }
 
+        SuggestionProgress::record($this->userId, [$this->transactionId], 'running');
         $answer = $categorizer->suggest($snapshot);
+        if ($answer !== null && $this->keywordCategory !== null && (int) $answer['suggested_category_id'] !== $this->keywordCategory) {
+            return;
+        }
         if ($answer === null) {
+            $current = $this->unmatched();
+            if (! $current || ! hash_equals(ReviewRevision::for($snapshot), ReviewRevision::for($current))) {
+                return;
+            }
+            $state = $categorizer->outcome();
+            if ($state === 'transient' && $this->job && $this->attempts() < $this->tries) {
+                SuggestionProgress::record($this->userId, [$this->transactionId], 'retrying');
+                $this->release($this->backoff[$this->attempts() - 1]);
+
+                return;
+            }
+            SuggestionProgress::record($this->userId, [$this->transactionId], $state === 'transient' ? 'unavailable' : $state);
+
             return;
         }
 
         // Reacquire locks in review order after the HTTP request, then compare the actual input.
         // A bank change or a customer decision while Gemini was working takes priority.
-        DB::transaction(function () use ($categorizer, $snapshot, $answer): void {
+        $stored = DB::transaction(function () use ($categorizer, $snapshot, $answer): bool {
             $current = $this->unmatched(lock: true);
             if (! $current || $current->pendingSuggestion->id !== $snapshot->pendingSuggestion->id
                 || $categorizer->input($current) !== $categorizer->input($snapshot)) {
-                return;
+                return false;
             }
 
             $active = Category::query()->whereKey($answer['suggested_category_id'])
                 ->whereNull('user_id')->where('is_active', true)->sharedLock()->exists();
-            if ($active) {
-                $current->pendingSuggestion->update($answer);
+            if (! $active) {
+                SuggestionProgress::record($this->userId, [$this->transactionId], 'manual');
+
+                return false;
             }
+            $current->pendingSuggestion->update($answer);
+
+            return true;
         });
+        if ($stored && $this->newPurchase) {
+            app(PurchaseAutoApproval::class)->queueAfterAi($this->userId, $this->transactionId);
+        }
+    }
+
+    public function failed(?\Throwable $exception): void
+    {
+        SuggestionProgress::record($this->userId, [$this->transactionId], 'unavailable');
     }
 
     private function unmatched(bool $lock = false): ?Transaction
@@ -61,7 +118,9 @@ class SuggestWithGemini implements ShouldQueue
         }
 
         $suggestion = $transaction->pendingSuggestion()->when($lock, fn ($query) => $query->lockForUpdate())->first();
-        if (! $suggestion || (int) $suggestion->user_id !== $this->userId || $suggestion->suggested_category_id !== null
+        $suggestedCategory = $suggestion?->suggested_category_id;
+        if (! $suggestion || (int) $suggestion->user_id !== $this->userId
+            || ($suggestedCategory === null ? null : (int) $suggestedCategory) !== $this->keywordCategory
             || $suggestion->source !== 'rule' || $suggestion->ai_model !== 'keyword-rules') {
             return null;
         }

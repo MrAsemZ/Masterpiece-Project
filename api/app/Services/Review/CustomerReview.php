@@ -7,6 +7,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Accounting\ApprovalPosting;
 use App\Services\Accounting\UnsupportedPosting;
+use App\Services\Categorization\SuggestionProgress;
 use Illuminate\Support\Facades\DB;
 
 class CustomerReview
@@ -16,29 +17,65 @@ class CustomerReview
     public function page(User $user, array $filters): array
     {
         $query = $user->transactions()->availableForReview();
+        if (isset($filters['from'], $filters['to'])) {
+            $query->whereBetween('transacted_at', [$filters['from'], $filters['to']]);
+        }
+
         $counts = ['pending' => (clone $query)->count()];
         foreach (['low', 'medium', 'high'] as $band) {
             $counts[$band] = $this->inBand(clone $query, $band)->count();
         }
+
+        // Count actual suggestions before paging. Unclassified rule placeholders have no category.
+        // A customer can find AI results even if the newest page has none.
+        $sources = [];
+        foreach (['ai', 'rule'] as $source) {
+            $sources[$source] = $this->bySource(clone $query, $source)->count();
+        }
+        $sources['none'] = max(0, $counts['pending'] - $sources['ai'] - $sources['rule']);
 
         $updatedAt = (clone $query)->latest('updated_at')->value('updated_at');
         if (isset($filters['confidence_band'])) {
             $query = $this->inBand($query, $filters['confidence_band']);
         }
 
+        if (isset($filters['source'])) {
+            $query = $this->bySource($query, $filters['source']);
+        }
+
+        if ($filters['bulk_eligible'] ?? false) {
+            $query->whereNull('bank_feed_state')->where('amount_cents', '!=', 0)
+                ->withoutOverlap()->whereDoesntHave('journalEntries')
+                ->whereHas('pendingSuggestion', fn ($suggestion) => $suggestion->where('confidence', '>=', ConfidenceBand::HIGH)
+                    ->whereColumn('suggestions.user_id', 'transactions.user_id')
+                    ->where(fn ($category) => $category->whereNull('transactions.category_id')
+                        ->orWhereColumn('transactions.category_id', 'suggestions.suggested_category_id'))
+                    ->whereHas('suggestedCategory', fn ($category) => $category->visibleTo($user)->where('is_active', true)));
+        } else {
+            $query->withOverlap();
+        }
+
+        $page = $query->with(['category:id,name', 'pendingSuggestion.suggestedCategory:id,name'])
+            ->orderByDesc('id')->paginate($filters['per_page'] ?? 25);
+        SuggestionProgress::attach($page->getCollection());
+
         return [
-            $query->with(['category:id,name', 'pendingSuggestion.suggestedCategory:id,name'])
-                ->orderByDesc('id')->paginate($filters['per_page'] ?? 25),
+            $page,
             $counts,
             $updatedAt?->toISOString(),
+            $sources,
         ];
     }
 
-    public function approve(User $user, int $id, int $categoryId): Transaction
+    public function approve(User $user, int $id, int $categoryId, string $revision): Transaction
     {
-        return DB::transaction(function () use ($user, $id, $categoryId): Transaction {
+        return DB::transaction(function () use ($user, $id, $categoryId, $revision): Transaction {
             $transaction = $this->lockedPending($user, $id);
             $category = $this->visibleCategory($user, $categoryId);
+
+            $transaction->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()]);
+            abort_unless(hash_equals(ReviewRevision::for($transaction), $revision), 409,
+                'This transaction changed. Refresh your books and review it again.');
 
             return $this->approveTransaction($transaction, $category);
         });
@@ -68,15 +105,16 @@ class CustomerReview
         });
     }
 
-    public function bulkApprove(User $user, array $ids, int $threshold): array
+    public function bulkApprove(User $user, array $ids, int $threshold, array $expected): array
     {
-        return DB::transaction(function () use ($user, $ids, $threshold): array {
-            $transactions = $user->transactions()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        return DB::transaction(function () use ($user, $ids, $threshold, $expected): array {
+            $transactions = $user->transactions()->withOverlap()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             abort_unless($transactions->count() === count($ids), 404);
 
             // Load only after locking the sources, then hold the selected categories through posting.
-            // An edit that finished first wins and no later change can slip into this approval.
-            $transactions->load('pendingSuggestion')->loadExists('journalEntries');
+            // Compare the exact rows shown in the dialog before posting anything.
+            $transactions->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()])
+                ->loadExists('journalEntries');
             $categoryIds = $transactions->map(fn (Transaction $row) => $row->category_id ?? $row->pendingSuggestion?->suggested_category_id)
                 ->filter()->unique()->values()->all();
             $categories = Category::query()->visibleTo($user)->where('is_active', true)->whereKey($categoryIds)
@@ -87,13 +125,15 @@ class CustomerReview
                 $transaction = $transactions->get($id);
                 $suggestion = $transaction->pendingSuggestion;
                 $categoryId = $transaction->category_id ?? $suggestion?->suggested_category_id;
-                if ($transaction->status !== 'pending' || $transaction->bank_feed_state === 'removed' || $suggestion === null || $suggestion->confidence < $threshold || $categoryId === null) {
+                if ($transaction->possible_overlap || $transaction->status !== 'pending' || $transaction->bank_feed_state !== null
+                    || $transaction->amount_cents === 0 || $suggestion === null || $suggestion->confidence < $threshold || $categoryId === null) {
                     $skipped[] = $id;
                     continue;
                 }
 
                 $category = $categories->get($categoryId);
-                if ($category === null) {
+                if ($category === null || (int) ($expected[$id]['category_id'] ?? 0) !== (int) $categoryId
+                    || ! hash_equals(ReviewRevision::for($transaction), $expected[$id]['revision'] ?? '')) {
                     $skipped[] = $id;
                     continue;
                 }
@@ -111,6 +151,17 @@ class CustomerReview
 
             return ['approved_transaction_ids' => $approved, 'skipped_transaction_ids' => $skipped];
         });
+    }
+
+    private function bySource($query, string $source)
+    {
+        $classified = fn ($suggestion) => $suggestion->whereNotNull('suggested_category_id')
+            ->whereIn('source', ['ai', 'rule'])
+            ->whereColumn('suggestions.user_id', 'transactions.user_id');
+
+        return $source === 'none'
+            ? $query->whereDoesntHave('pendingSuggestion', $classified)
+            : $query->whereHas('pendingSuggestion', fn ($suggestion) => $classified($suggestion)->where('source', $source));
     }
 
     private function inBand($query, string $band)

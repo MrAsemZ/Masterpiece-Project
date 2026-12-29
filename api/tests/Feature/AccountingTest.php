@@ -84,7 +84,7 @@ class AccountingTest extends TestCase
 
     private function approve(Transaction $row, Category $category): TestResponse
     {
-        return $this->postJson("/api/review-queue/{$row->id}/approve", ['category_id' => $category->id]);
+        return $this->postJson("/api/review-queue/{$row->id}/approve", ['revision' => $this->revision($row), 'category_id' => $category->id]);
     }
 
     private function chart(int $year = 2026): array
@@ -199,17 +199,24 @@ class AccountingTest extends TestCase
         $cost = $this->pending(-543);
         $refund = $this->pending(567);
         $low = $this->pending(-111);
+        $bankChange = $this->pending(-112);
+        $bankChange->update(['bank_feed_state' => 'needs_attention']);
         $this->suggest($income, $this->category('Service income'));
         $this->suggest($cost, $this->category('Meals'));
         $this->suggest($refund, $travel);
         $this->suggest($low, $travel, 89);
+        $this->suggest($bankChange, $travel);
         $this->patchJson("/api/review-queue/{$cost->id}/category", ['category_id' => $travel->id])->assertOk();
 
-        $ids = [$cost->id, $income->id, $refund->id, $low->id];
-        $body = ['transaction_ids' => $ids, 'minimum_confidence' => 90];
+        $candidates = $this->getJson('/api/review-queue?bulk_eligible=1&per_page=100')->assertOk()->json('data');
+        $this->assertSame([$low->id, $refund->id, $income->id], array_column(array_column($candidates, 'transaction'), 'id'));
+
+        $ids = [$cost->id, $income->id, $refund->id, $low->id, $bankChange->id];
+        $body = $this->bulkRequest($ids) + ['minimum_confidence' => 90];
         $before = AuditLog::count();
         $this->postJson('/api/review-queue/approve-bulk', $body)->assertOk()->assertExactJson([
-            'approved_transaction_ids' => [$cost->id, $income->id], 'skipped_transaction_ids' => [$refund->id, $low->id],
+            'approved_transaction_ids' => [$cost->id, $income->id],
+            'skipped_transaction_ids' => [$refund->id, $low->id, $bankChange->id],
         ]);
         $this->postJson('/api/review-queue/approve-bulk', $body)->assertOk()->assertExactJson([
             'approved_transaction_ids' => [], 'skipped_transaction_ids' => $ids,
@@ -217,10 +224,12 @@ class AccountingTest extends TestCase
         $this->assertSame($before + 10, AuditLog::count());
         $this->assertSame('pending', $refund->fresh()->status);
         $this->assertSame('pending', $refund->suggestions()->sole()->status);
+        $this->assertSame('pending', $bankChange->fresh()->status);
+        $this->assertSame('pending', $bankChange->suggestions()->sole()->status);
         $this->assertSame($travel->id, $cost->fresh()->category_id);
         $this->assertDatabaseCount('journal_entries', 2);
         $this->assertDatabaseCount('journal_lines', 4);
-        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('pending_review_count', 2)
+        $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('pending_review_count', 3)
             ->assertJsonPath('totals.net_profit_cents', 11802);
     }
 
@@ -370,7 +379,7 @@ class AccountingTest extends TestCase
 
         $this->withoutExceptionHandling();
         try {
-            $this->postJson('/api/review-queue/approve-bulk', ['transaction_ids' => [$first->id, $second->id]]);
+            $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$first->id, $second->id]));
             $this->fail('Expected the second journal write to fail.');
         } catch (RuntimeException $e) {
             $this->assertSame('Simulated second line failure', $e->getMessage());
@@ -414,7 +423,7 @@ class AccountingTest extends TestCase
             DB::setDefaultConnection('contender');
             try {
                 $otherSession = $this->customer->setConnection('contender');
-                app(CustomerReview::class)->approve($otherSession, $row->id, $category->id);
+                app(CustomerReview::class)->approve($otherSession, $row->id, $category->id, $this->revision($row));
             } catch (QueryException $e) {
                 $this->assertSame(1205, $e->errorInfo[1]);
                 $this->assertStringContainsString('for update', strtolower($e->getSql()));
@@ -558,12 +567,12 @@ class AccountingTest extends TestCase
             $this->getJson('/api/dashboard')->assertForbidden();
         }
         Auth::forgetGuards();
-        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($admin, 'web')
-            ->postJson('/api/admin/impersonate/'.$this->customer->id)->assertOk();
+        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($this->customer, 'web')
+            ->withSession(['admin_impersonator_id' => $admin->id]);
         $before = AuditLog::count();
-        $this->getJson('/api/chart-of-accounts')->assertOk();
+        $this->getJson('/api/chart-of-accounts')->assertForbidden();
         $this->approve($row, $category)->assertForbidden();
-        $this->postJson('/api/review-queue/approve-bulk', ['transaction_ids' => [$row->id]])->assertForbidden();
+        $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$row->id]))->assertForbidden();
         $this->assertSame($before, AuditLog::count());
         $this->assertDatabaseCount('journal_entries', 0);
     }

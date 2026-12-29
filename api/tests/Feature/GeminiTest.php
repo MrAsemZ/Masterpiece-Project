@@ -95,6 +95,49 @@ class GeminiTest extends TestCase
         $this->assertDatabaseCount('journal_lines', 0);
     }
 
+    public function test_review_sources_distinguish_real_categories_from_placeholders_across_pages(): void
+    {
+        Http::fake(['*' => Http::response($this->response(json_encode(self::ANSWER)))]);
+        $row = $this->import("2026-10-11,GitHub,GitHub,-20\n2026-10-12,Vendor refund,Vendor,7\n");
+        $this->getJson('/api/review-queue?per_page=1')->assertOk()
+            ->assertJsonPath('source_counts', ['ai' => 0, 'rule' => 1, 'none' => 2]);
+        Queue::pushed(SuggestWithGemini::class)->sole()->handle(app(GeminiCategorizer::class));
+
+        $this->getJson('/api/review-queue?source=ai&per_page=1')->assertOk()
+            ->assertJsonPath('counts.pending', 3)->assertJsonPath('total', 1)
+            ->assertJsonPath('source_counts', ['ai' => 1, 'rule' => 1, 'none' => 1])
+            ->assertJsonPath('data.0.transaction.id', $row->id)
+            ->assertJsonPath('data.0.transaction.status', 'pending')
+            ->assertJsonPath('data.0.suggestion.confidence', 100);
+        $this->getJson('/api/review-queue?source=none')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.suggestion_state', 'manual');
+        $this->getJson('/api/review-queue?source=rule&from=2026-10-11&to=2026-10-11')->assertOk()
+            ->assertJsonPath('source_counts', ['ai' => 0, 'rule' => 1, 'none' => 0]);
+        $this->getJson('/api/review-queue?source=unknown')->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->getJson('/api/review-queue?source=ai')->assertOk()
+            ->assertJsonPath('total', 0)->assertJsonPath('source_counts', ['ai' => 0, 'rule' => 0, 'none' => 0]);
+        $this->assertDatabaseCount('journal_entries', 0);
+    }
+
+    public function test_delayed_job_blocks_duplicate_retry_and_reports_final_worker_failure(): void
+    {
+        $row = $this->import();
+        $job = Queue::pushed(SuggestWithGemini::class)->sole();
+        $this->travel(91)->seconds();
+        $this->getJson('/api/review-queue')->assertOk()
+            ->assertJsonPath('data.0.suggestion_state', 'delayed')
+            ->assertJsonPath('data.0.can_request_suggestion', false);
+        $this->postJson('/api/review-queue/'.$row->id.'/suggest', [
+            'revision' => $this->revision($row),
+        ])->assertConflict();
+        $job->failed(new \RuntimeException('Test failure'));
+        $this->getJson('/api/review-queue')->assertOk()
+            ->assertJsonPath('data.0.suggestion_state', 'unavailable')
+            ->assertJsonPath('data.0.can_request_suggestion', true);
+        Queue::assertPushed(SuggestWithGemini::class, 1);
+        Http::assertNothingSent();
+    }
+
     public function test_disabled_or_incomplete_config_sync_queue_and_rollback_never_dispatch(): void
     {
         Http::fake();
@@ -158,6 +201,27 @@ class GeminiTest extends TestCase
         });
         Queue::assertPushedOn('gemini', SuggestWithGemini::class, fn ($job) => $job->transactionId === 123);
         Http::assertNothingSent();
+    }
+
+    public function test_superseded_bank_job_skips_http_before_categorizing_the_latest_input(): void
+    {
+        $row = $this->import();
+        $row->plaid_connection_id = 1;
+        $service = app(TransactionSuggestion::class);
+        $service->attributes($row, collect());
+        $old = Queue::pushed(SuggestWithGemini::class)->last();
+        $row->refresh()->update(['description' => 'Business train ticket']);
+        $row->plaid_connection_id = 1;
+        $service->attributes($row, collect());
+        $new = Queue::pushed(SuggestWithGemini::class)->last();
+
+        Http::fake(['*' => Http::response($this->response(json_encode(self::ANSWER)))]);
+        $old->handle(app(GeminiCategorizer::class));
+        Http::assertNothingSent();
+        $new->handle(app(GeminiCategorizer::class));
+        Http::assertSentCount(1);
+        $this->assertSame('ai', $row->fresh()->pendingSuggestion->source);
+        $this->assertDatabaseCount('journal_entries', 0);
     }
 
     public function test_invalid_categories_bad_schema_and_provider_errors_keep_the_local_suggestion(): void
@@ -269,6 +333,24 @@ class GeminiTest extends TestCase
         $this->postJson('/api/assistant/messages', ['question' => 'Where do I approve a purchase?'])
             ->assertStatus(503)->assertJsonPath('message', 'The assistant could not answer. Try again later.');
         $this->assertDatabaseCount('chat_messages', 0);
+    }
+
+    public function test_manual_retry_is_revision_bound_scoped_and_deduplicated(): void
+    {
+        config(['rasin.categorizer' => 'rule']);
+        $row = $this->import();
+        $url = '/api/review-queue/'.$row->id.'/suggest';
+        $payload = ['revision' => $this->revision($row)];
+        config(['rasin.categorizer' => 'gemini']);
+        $this->actingAs(User::factory()->create())->postJson($url, $payload)->assertNotFound();
+        $this->actingAs($this->customer)->postJson($url, $payload)->assertAccepted();
+        $this->postJson($url, $payload)->assertConflict();
+        Queue::assertPushed(SuggestWithGemini::class, 1);
+        $this->getJson('/api/review-queue')->assertJsonPath('data.0.suggestion_state', 'queued');
+        $row->update(['description' => 'Changed after request']);
+        Queue::pushed(SuggestWithGemini::class)->sole()->handle(app(GeminiCategorizer::class));
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('journal_entries', 0);
     }
 
     private function import(string $extraRows = ''): Transaction

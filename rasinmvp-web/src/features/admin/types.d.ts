@@ -132,6 +132,7 @@ export interface AccuracySummary {
 }
 export interface AiAccuracyResponse {
   overall: AccuracySummary;
+  by_source?: Record<string, AccuracySummary>;
   by_ai_model: Record<string, AccuracySummary>;
   by_confidence_bucket: Record<'0-49' | '50-69' | '70-89' | '90-100', AccuracySummary>;
 }
@@ -144,7 +145,6 @@ export interface AuthUserResponse {
   impersonating: Impersonation | null;
 }
 export interface MutationUserResponse { user: AdminUser }
-export interface ImpersonationStartResponse { user: AuthUserResponse['user']; impersonating: Impersonation }
 export interface ImpersonationStopResponse { user: AuthUserResponse['user'] }
 
 /** Fields requested by the dashboard but not currently returned by the API. */

@@ -58,17 +58,31 @@ function DailyDigestForm({ preferences, queryKey }) {
   </form>;
 }
 
-function SmsForm({ security }) {
+function SmsForm({ security, queryKey }) {
   const { readOnly } = useCustomer();
   const queryClient = useQueryClient();
   const [codeSent, setCodeSent] = useState(false);
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const codeInput = useRef(null);
+  const phoneInput = useRef(null);
+  const focusPhone = useRef(false);
 
   useEffect(() => {
-    if (codeSent && !busy && !readOnly) codeInput.current?.focus();
+    if (busy || readOnly) return;
+    if (codeSent) codeInput.current?.focus();
+    else if (focusPhone.current) {
+      phoneInput.current?.focus();
+      focusPhone.current = false;
+    }
   }, [codeSent, busy, readOnly]);
+
+  function restartVerification() {
+    focusPhone.current = true;
+    setCodeSent(false);
+    setError('');
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -79,13 +93,19 @@ function SmsForm({ security }) {
     try {
       if (codeSent) {
         const updated = await appRequest('smsSecurityConfirm', fields);
-        queryClient.setQueryData(['customer', 'smsSecurity', undefined], updated);
+        queryClient.setQueryData(queryKey, updated);
         setCodeSent(false);
+        setPhone('');
       } else {
         await appRequest('smsSecurityStart', fields);
+        setPhone(fields.phone);
         setCodeSent(true);
       }
     } catch (cause) {
+      if (codeSent && cause.status === 409) {
+        restartVerification();
+        void queryClient.invalidateQueries({ queryKey, exact: true });
+      }
       setError(cause instanceof Error ? cause.message : 'Could not verify your phone. Try again.');
     } finally {
       setBusy(false);
@@ -95,18 +115,19 @@ function SmsForm({ security }) {
   return <>
     {security.enrolled ? <p role="status">SMS sign-in is on for {security.masked_phone}.</p>
       : <p>Add a phone number to receive a one-time code after you enter your password.</p>}
-    {!security.available && <p className="delivery-note"><Info size={16} aria-hidden="true" />SMS delivery is not configured yet.</p>}
+    {!security.available && <p className="delivery-note"><Info size={16} aria-hidden="true" />{security.enrolled
+      ? 'SMS delivery is unavailable right now.' : 'SMS delivery is not configured yet.'}</p>}
     {security.available && !security.enrolled && <form className="support-form" onSubmit={submit} key={String(codeSent)}>
       <fieldset disabled={busy || readOnly}>
-        {codeSent ? <><p role="status">We sent a verification code to the number you entered.</p>
+        {codeSent ? <><p role="status">Check your phone for a verification code.</p>
           <label>Verification code<input ref={codeInput} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required /></label></>
-          : <><label>Mobile number<input name="phone" type="tel" autoComplete="tel" placeholder="+15551234567" maxLength={16} required /><small>Include the + and country code.</small></label>
+          : <><label>Mobile number<input ref={phoneInput} name="phone" type="tel" autoComplete="tel" placeholder="+15551234567" defaultValue={phone} maxLength={16} required /><small>Include the + and country code.</small></label>
             <label>Current password<input name="current_password" type="password" autoComplete="current-password" required /></label></>}
       </fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="support-actions">
         <ActionButton type="submit" disabled={busy}>{busy ? 'Please wait…' : codeSent ? 'Verify phone' : 'Send code'}</ActionButton>
-        {codeSent && <ActionButton type="button" disabled={busy} onClick={() => { setCodeSent(false); setError(''); }}>Use a different number</ActionButton>}
+        {codeSent && <ActionButton type="button" disabled={busy} onClick={restartVerification}>Start again</ActionButton>}
       </div>
     </form>}
   </>;
@@ -125,7 +146,7 @@ export function NotificationSettings() {
     <section id="sms-sign-in" className="card support-form" aria-labelledby="sms-sign-in-title">
       <h2 id="sms-sign-in-title"><Smartphone size={18} aria-hidden="true" />SMS sign-in verification</h2>
       <PreferenceState query={sms} label="SMS settings" />
-      {sms.data && <SmsForm security={sms.data} />}
+      {sms.data && <SmsForm security={sms.data} queryKey={sms.queryKey} />}
     </section>
   </div>;
 }

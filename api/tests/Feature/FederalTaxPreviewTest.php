@@ -228,7 +228,7 @@ final class FederalTaxPreviewTest extends TestCase
             ->assertJsonPath('estimate.deductible_expenses_cents', 26);
     }
 
-    public function test_preview_is_customer_scoped_and_impersonation_stays_read_only(): void
+    public function test_preview_is_customer_scoped_and_inaccessible_during_legacy_impersonation(): void
     {
         $this->postApproved(900, 'Service income');
         $other = $this->customer();
@@ -244,9 +244,8 @@ final class FederalTaxPreviewTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $this->withHeader('Origin', 'http://localhost:5173')->actingAs($admin, 'web');
         $this->getJson('/api/tax-estimate'.self::QUERY)->assertForbidden();
-        $this->postJson('/api/admin/impersonate/'.$this->customer->id)->assertOk();
-        $this->getJson('/api/tax-estimate'.self::QUERY)->assertOk()
-            ->assertJsonPath('estimate.net_business_profit_cents', 900);
+        $this->actingAs($this->customer, 'web')->withSession(['admin_impersonator_id' => $admin->id]);
+        $this->getJson('/api/tax-estimate'.self::QUERY)->assertForbidden();
         $this->postJson('/api/tax-payments', ['amount_cents' => 100, 'tax_year' => 2026, 'paid_on' => '2026-09-15'])
             ->assertForbidden();
         $this->assertDatabaseCount('tax_payments', 0);
@@ -282,7 +281,7 @@ final class FederalTaxPreviewTest extends TestCase
     {
         $row = $this->pending($amount, $date);
         $categoryId = is_int($category) ? $category : $this->category($category)->id;
-        $this->postJson("/api/review-queue/{$row->id}/approve", ['category_id' => $categoryId])->assertOk();
+        $this->postJson("/api/review-queue/{$row->id}/approve", ['revision' => $this->revision($row), 'category_id' => $categoryId])->assertOk();
 
         return $row->fresh();
     }

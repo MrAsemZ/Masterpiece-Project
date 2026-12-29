@@ -40,7 +40,6 @@ export const adminApi = {
     if (endpointUsesMock('subscriptions')) return subscriptionsMock;
     return (await api.get(MOCK_ENDPOINTS.subscriptions.path)).data;
   },
-  startImpersonation: async (id) => (await api.post(`/api/admin/impersonate/${id}`)).data,
   supportReports: async (params, signal) => (await api.get('/api/admin/support-reports', { params, signal })).data,
   supportReport: async (id, signal) => (await api.get(`/api/admin/support-reports/${encodeURIComponent(id)}`, { signal })).data,
   updateSupportReport: async (id, status) => (await api.patch(`/api/admin/support-reports/${encodeURIComponent(id)}`, { status })).data,

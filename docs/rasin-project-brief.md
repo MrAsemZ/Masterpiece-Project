@@ -1,5 +1,7 @@
 # Rasin product and technical plan
 
+> **Historical brief.** For the current state of posting, Gemini, the tax preview, account creation and billing, use the [December 19 product checklist](rasin-product-checklist.md).
+
 Project snapshot · December 11, 2026
 
 ## What Rasin is

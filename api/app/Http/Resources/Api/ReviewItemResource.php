@@ -2,7 +2,8 @@
 
 namespace App\Http\Resources\Api;
 
-use App\Services\Review\ConfidenceBand;
+use App\Services\Categorization\SuggestionProgress;
+use App\Services\Review\ReviewRevision;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -10,18 +11,15 @@ class ReviewItemResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $suggestion = $this->pendingSuggestion;
-
         return [
+            'possible_overlap' => (bool) $this->possible_overlap,
+            'revision' => ReviewRevision::for($this->resource),
             'transaction' => TransactionResource::make($this->resource),
-            'suggestion' => $suggestion ? [
-                'id' => $suggestion->id,
-                'category' => $suggestion->suggestedCategory?->only(['id', 'name']),
-                'source' => $suggestion->source,
-                'confidence' => $suggestion->confidence,
-                'confidence_band' => ConfidenceBand::for($suggestion->confidence),
-                'reason' => $suggestion->reason,
-            ] : null,
+            'suggestion' => $this->pendingSuggestion ? SuggestionResource::make($this->pendingSuggestion) : null,
+            'suggestion_state' => SuggestionProgress::state($this->resource),
+            'can_request_suggestion' => SuggestionProgress::eligible($this->resource)
+                && $this->resource->suggestionProgress !== 'manual'
+                && ! SuggestionProgress::busy($this->resource->suggestionProgress),
         ];
     }
 }

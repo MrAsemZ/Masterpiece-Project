@@ -60,7 +60,14 @@ export interface CategoriesResponse {
 
 export interface CategoryResponse { category: Category; }
 export interface ProfileUpdateRequest { name: string; business_name: string; }
-export interface MerchantRuleResponse { rule: { id: number; merchant: string; category_id: number; is_active: boolean }; }
+export interface MerchantRule {
+  id: number;
+  merchant: string;
+  category_id: number;
+  is_active: boolean;
+  category: { id: number; name: string; is_active: boolean } | null;
+}
+export interface MerchantRuleResponse { rule: MerchantRule; }
 export interface TaxPaymentsResponse { data: TaxPayment[]; }
 
 export interface Account {
@@ -116,7 +123,24 @@ export interface ImportBatchResponse {
   batch: ImportBatch;
 }
 
+export type SuggestionState = 'assigned' | 'suggested' | 'queued' | 'running' | 'retrying' | 'delayed' | 'no_match' | 'unavailable' | 'manual' | 'unknown';
+
+export interface PurchaseRule {
+  id: number;
+  kind: 'ai_category' | 'exact' | 'meals' | 'recurring';
+  enabled: boolean;
+  category: Pick<Category, 'id' | 'name'> | null;
+  merchant: string | null;
+  amount_cents: Cents | null;
+  minimum_confidence: number | null;
+  first_purchase_date: DateOnly | null;
+}
+
 export interface Transaction {
+  auto_approval?: { rule_id: number; kind: PurchaseRule['kind'] };
+  suggestion?: ReviewItem['suggestion'];
+  suggestion_state?: SuggestionState;
+  possible_overlap?: boolean;
   id: number;
   account_id: number;
   transacted_at: DateOnly;
@@ -125,13 +149,19 @@ export interface Transaction {
   amount_cents: Cents;
   category_id: number | null;
   category: Pick<Category, 'id' | 'name'> | null;
+  needs_attention: boolean;
   status: 'pending' | 'approved';
 }
 
 export interface ReviewItem {
+  suggestion_state: SuggestionState;
+  can_request_suggestion: boolean;
+  possible_overlap: boolean;
+  revision: string;
   transaction: Transaction;
   suggestion: {
     source: 'rule' | 'ai';
+    origin: 'saved_merchant' | 'built_in' | 'ai' | null;
     id: number;
     category: Pick<Category, 'id' | 'name'> | null;
     confidence: number;
@@ -142,6 +172,7 @@ export interface ReviewItem {
 
 export interface ReviewQueueResponse extends Page<ReviewItem> {
   ai_suggestions_enabled: boolean;
+  source_counts: { ai: number; rule: number; none: number };
   counts: { pending: number; low: number; medium: number; high: number };
   updated_at: Timestamp | null;
 }
@@ -215,6 +246,9 @@ export interface AssistantReplyResponse {
 }
 
 export interface BillingResponse {
+  billing_configured: boolean;
+  subscriptions_available: boolean;
+  invoices_available: boolean;
   subscription: {
     name: string;
     status: 'trial' | 'active' | 'past_due' | 'cancelled' | 'incomplete' | 'paused' | 'unpaid';

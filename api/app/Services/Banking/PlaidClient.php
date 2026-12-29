@@ -7,17 +7,22 @@ use Illuminate\Support\Facades\Http;
 
 class PlaidClient
 {
-    public function createLinkToken(int $userId): array
+    public function createLinkToken(int $userId, ?string $existing = null): array
     {
         $webhook = config('rasin.plaid.webhook_url');
 
         return $this->post('/link/token/create', [
             'client_name' => 'Rasin',
             'user' => ['client_user_id' => (string) $userId],
-            'products' => ['transactions'],
             'country_codes' => ['US'],
             'language' => 'en',
-        ] + ($webhook ? ['webhook' => $webhook] : []));
+        ] + ($existing === null ? ['products' => ['transactions']] : ['access_token' => $existing])
+            + ($webhook ? ['webhook' => $webhook] : []));
+    }
+
+    public function remove(string $token): void
+    {
+        $this->post('/item/remove', ['access_token' => $token]);
     }
 
     public function exchange(string $token): array
@@ -46,7 +51,7 @@ class PlaidClient
 
         try {
             $response = Http::asJson()->acceptJson()->connectTimeout(5)->timeout(15)
-                ->post('https://sandbox.plaid.com'.$path, [
+                ->post(config('rasin.plaid.base_url', 'https://sandbox.plaid.com').$path, [
                     'client_id' => config('rasin.plaid.client_id'),
                     'secret' => config('rasin.plaid.secret'),
                 ] + $body);

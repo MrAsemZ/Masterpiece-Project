@@ -35,16 +35,30 @@ export default function CustomerAuthPage({ mode }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [challenge, setChallenge] = useState(null);
+  const [loginEmail, setLoginEmail] = useState('');
   const [fields, setFields] = useState({});
   const form = useRef(null);
   useEffect(() => {
     if (Object.keys(fields).length) form.current?.querySelector('[aria-invalid="true"]')?.focus();
   }, [fields]);
   const codeInput = useRef(null);
+  const passwordInput = useRef(null);
+  const focusPassword = useRef(false);
   const needsCode = mode === 'login' && challenge !== null;
   useEffect(() => {
     if (needsCode) codeInput.current?.focus();
+    else if (focusPassword.current) {
+      passwordInput.current?.focus();
+      focusPassword.current = false;
+    }
   }, [needsCode]);
+
+  function restartSignIn() {
+    focusPassword.current = true;
+    setChallenge(null);
+    setError('');
+    setFields({});
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -59,13 +73,17 @@ export default function CustomerAuthPage({ mode }) {
     try {
       const response = await appRequest(needsCode ? 'loginSmsOtp' : endpoints[mode], mode === 'reset' ? { ...values, token: params.get('token') } : values);
       if (mode === 'login' && !needsCode && response?.otp_required) {
+        setLoginEmail(values.email);
         setChallenge(response);
         return;
       }
       if (mode === 'login' || mode === 'register') { await refresh(); navigate('/workspace', { replace: true }); }
       else setMessage(mode === 'forgot' ? "If that email has an account, we'll send a reset link." : 'Your password has been reset. You can log in now.');
     } catch (cause) {
-      if (cause.fieldErrors && Object.keys(cause.fieldErrors).some(key => form.current?.elements.namedItem(key))) {
+      if (needsCode && cause.status === 409) {
+        restartSignIn();
+        setError(cause.message);
+      } else if (cause.fieldErrors && Object.keys(cause.fieldErrors).some(key => form.current?.elements.namedItem(key))) {
         setFields(cause.fieldErrors);
       } else setError(cause instanceof Error ? cause.message : 'Unable to continue. Please try again.');
     } finally { setBusy(false); }
@@ -75,13 +93,13 @@ export default function CustomerAuthPage({ mode }) {
       <Field errors={fields} label="Verification code" ref={codeInput} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} />
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="customer-ledger-button" disabled={busy}>{busy ? 'Verifying…' : 'Verify and sign in'}</button>
-      <button className="button button-secondary" type="button" disabled={busy} onClick={() => { setChallenge(null); setError(''); setFields({}); }}>Back to password</button>
+      <button className="button button-secondary" type="button" disabled={busy} onClick={restartSignIn}>Back to password</button>
       <Link to="/contact?topic=phone">Lost access to your phone?</Link>
     </form> : <>
     <form ref={form} onSubmit={submit} className="customer-auth-form" key={mode}>
       {mode === 'register' && <><Field errors={fields} label="Name" name="name" autoComplete="name" /><Field errors={fields} label="Business name" name="business_name" autoComplete="organization" /></>}
-      <Field errors={fields} label="Email" name="email" type="email" autoComplete="email" defaultValue={params.get('email') ?? ''} />
-      {mode !== 'forgot' && <Field errors={fields} label={mode === 'reset' ? 'New password' : 'Password'} name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />}
+      <Field errors={fields} label="Email" name="email" type="email" autoComplete="email" defaultValue={loginEmail || params.get('email') || ''} />
+      {mode !== 'forgot' && <Field errors={fields} label={mode === 'reset' ? 'New password' : 'Password'} ref={passwordInput} name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />}
       {(mode === 'register' || mode === 'reset') && <Field errors={fields} label="Confirm password" name="password_confirmation" type="password" autoComplete="new-password" />}
       {mode === 'register' && <p className="customer-auth-notice">The optional federal preview covers 2026 for a single filer with one service business.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}{message && <p className="customer-auth-notice" role="status">{message}</p>}

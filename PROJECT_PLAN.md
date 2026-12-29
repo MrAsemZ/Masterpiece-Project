@@ -128,6 +128,24 @@ DONE
 
 \- \[x] December 12 verification. PHPUnit passed 173 tests with 3,936 assertions on the existing rasinmvp_test schema. React build and lint passed. The browser journey used a local Laravel test kernel and synthetic data. All 26 screens were rendered at three widths in two themes. [Results and release checks](docs/roadmap-verification.md).
 
+\- \[x] December 12, 2026. Implemented the [Studio Ledger frontend plan](docs/frontend-evolution-spec.md) in React. The public site has a resettable review demo and interactive tour. The workspaces include motion preferences, a phone-first review queue, signed chart exploration, filterable accounts, clearer assistant and onboarding states, and admin accuracy details. Build and lint passed. Intercepted browser tests covered 26 screens at 390, 768 and 1440 px in both themes plus narrow layouts and simulated zoom. A 100% suggestion still waits for approval. Native browser zoom, spoken screen-reader output and connected services remain unverified in this frontend pass. See [design decisions](rasinmvp-web/DESIGN.md).
+
+\- \[x] December 16, 2026. Completed the [integration audit](docs/integration-audit/00-executive-summary.md) and [implementation roadmap](docs/integration-audit/12-implementation-roadmap.md). Build, lint and simulated browser checks passed. Reset email construction failed on a missing route. MySQL was unavailable, so schema state, PHPUnit and connected journeys remain unverified. No application or database changes were made.
+
+\- \[x] December 16, 2026. [Connected browser and MySQL checks](docs/integration-audit/15-connected-feature-checks.md) verified signup, starter accounts, import, review, posting, reports and selected admin flows on rasinmvp_test. Synthetic writes were rolled back. Standalone account creation is unavailable. Bulk confirmation can post a different category after a second-tab edit. Password recovery and recent import error reporting also failed.
+
+\- \[x] December 17, 2026. [Connected workflow fixes and evidence](docs/integration-audit/16-connected-update.md) cover approval conflicts, manual accounts, recovery, import issues, bank exceptions, chat and support. PHPUnit passed 181 tests with 4,015 assertions on the existing rasinmvp_test schema. Build and lint passed. Automated layout checks covered 156 fixture renders. Provider delivery remains unverified.
+
+\- \[x] December 17, 2026. Activated [Gemini](docs/gemini.md) in the local synthetic workspace. Live Gemini returned Travel at 95% through both CSV and a simulated Plaid sync. The review page displayed the suggestion, confidence and reason. The transaction stayed pending. Chat returned a reply that survived refresh. Simulated provider failures preserved pending rows and left no partial chat. Browser checks used an in-memory Laravel harness. The session-only MySQL PHPUnit attempt stopped at error 1137 on a repeated temporary table reference. No persistent database changes.
+
+\- \[x] December 17, 2026. [Customer walkthrough](docs/integration-audit/17-customer-walkthrough.md) reproduced dashboard, chart, billing and pagination failures in Edge. The tax preview was blocked by pending activity. A 95% AI suggestion and unmatched rows coexisted. Previous isolated verification does not establish that this workspace works. [Repair plan](docs/integration-audit/18-customer-repair-plan.md) was pending at that checkpoint.
+
+2026-12-19. See the [whole-product checklist](docs/rasin-product-checklist.md) and [repair verification](docs/integration-audit/19-repair-verification.md) for current status. The customer repair plan is partially implemented. Edge confirmed five approved transactions missing postings, a usable account directory without balances, period-specific tax prerequisites and a safe unknown billing state. Financial reconciliation, Stripe storage and webhook setup, and full regression verification remain open.
+
+2026-12-19. Phase 1 of the [seven-phase plan](docs/rasin-seven-phase-plan.md) is in progress. Dashboard, Accounts and Transactions showed the same five bank-feed approvals missing journal entries in Edge. Read-only references are available. Historical cause and reconciliation remain open. Isolated single and bulk approvals balanced. The [inspection report](docs/integration-audit/20-journal-inspection.md) separates browser observations, simulated providers and outstanding verification.
+
+2026-12-20. Phase 2 implementation and [verification](docs/integration-audit/21-bank-and-gemini.md) cover Review source filters, delayed and failed Gemini jobs, and skipping a superseded bank job before calling Gemini. Edge showed 5 saved AI suggestions and a 100% result still pending. Synthetic in-memory CSV and scheduled bank paths called real Gemini successfully. Unattended Sandbox updates in the saved workspace remain unverified because the webhook and catch-up are off. The existing worker predates the edits. The full MySQL suite remains unrun under the no-database-change rule.
+
 PENDING DECISIONS
 
 \- \[ ] Final category list (18 now; Bank interest removed, no replacement;
@@ -149,7 +167,7 @@ PENDING DECISIONS
 
 4\. Verify the React bank connection flow with a Sandbox institution through review and approval, including reconnect guidance and CSV fallback.
 
-5\. Finish Stripe Sandbox verification and validate the optional Gemini integration with synthetic inputs. Confirm model quota, data terms and worker supervision before rollout. Keep customer approval before posting. A’sem owns ledger and tax calculations and the admin subscriptions endpoint.
+5\. Finish Stripe Sandbox verification. Keep Gemini limited to synthetic data until model quota, data terms, privacy controls and worker supervision have been reviewed. Recheck the standard MySQL suite when test database writes are allowed. Keep customer approval before posting. A’sem owns ledger and tax calculations and the admin subscriptions endpoint.
 
 6\. Upgrade the frontend in small steps:
 
@@ -173,6 +191,14 @@ PENDING DECISIONS
 9\. Review historical journal coverage and design transfer, refund and bank correction workflows separately. Have a tax professional review the 2026 scenario and customer disclosures before rollout. Keep unreviewed categories out of deductions and preserve the full cost in the books.
 
 10\. View as user now opens the customer workspace. Keep the browser and API write-blocking checks in the release checklist.
+
+11\. Keep the chart grouped by account type without schema changes. Verify provider delivery, billing policy, bank corrections and accessibility before release. Review small hit targets on mobile with real input.
+
+12\. Follow the [customer repair plan](docs/integration-audit/18-customer-repair-plan.md). Diagnose the ledger inconsistency before changing any financial behavior. Verify each repair in the customer workflow that failed.
+
+13\. Use the [December 19 priority order and acceptance checks](docs/rasin-product-checklist.md) for the next release review. Keep customer posting decisions explicit and preserve the no-database-change boundary.
+
+14\. Use the [phase tasks and release checks](docs/rasin-seven-phase-plan.md). Preserve existing data, refer the five historical approvals to the owner, and continue independent bank sync and AI verification on synthetic examples.
 
 The owner writes and maintains money counting, tax calculations, and the admin endpoints for overview metrics, users' last active data, and subscriptions.
 

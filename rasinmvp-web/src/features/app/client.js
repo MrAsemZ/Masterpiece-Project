@@ -8,7 +8,8 @@ export function setCustomerReadOnly(value) { readOnly = value; }
 
 export async function customerSession(signal) {
   const { data } = await api.get('/api/user', { signal });
-  if (!data?.user?.id) throw new Error('Could not confirm your session.');
+  const id = data?.user?.id;
+  if (!id && !(id === 0 && data.impersonating?.read_only)) throw new Error('Could not confirm your session.');
   return data;
 }
 
@@ -17,9 +18,10 @@ export async function customerSession(signal) {
  * @param {string} key
  * @param {unknown} [body]
  * @param {Record<string, string|number>} [params]
+ * @param {AbortSignal} [signal]
  * @returns {Promise<T>}
  */
-export async function appRequest(key, body, params = {}) {
+export async function appRequest(key, body, params = {}, signal = undefined) {
   const endpoint = MOCK_ENDPOINTS[key];
   if (!endpoint) throw new Error('Unknown customer endpoint: ' + key);
   if (readOnly && endpoint.method !== 'GET') throw new Error('Read-only: viewing as a customer. Changes are disabled.');
@@ -28,7 +30,7 @@ export async function appRequest(key, body, params = {}) {
   const query = { ...params }; delete query.id;
   const supportRequest = trackSupportRequest(key);
   try {
-    return (await api.request({ method: endpoint.method, url, data: body, params: query })).data;
+    return (await api.request({ method: endpoint.method, url, data: body, params: query, signal })).data;
   } catch (cause) {
     /**
      * @typedef {Object} ApiError
@@ -42,6 +44,7 @@ export async function appRequest(key, body, params = {}) {
       if (cause.response?.status >= 500 && cause.response.status !== 503) throw new Error('The service is temporarily unavailable. Please try again.');
       const error = new Error(response?.errors ? Object.values(response.errors).flat().join(' ') : response?.message || 'Could not reach the API. Please try again.');
       error.status = cause.response?.status;
+      if (response?.errors) error.fieldErrors = response.errors;
       throw error;
     }
     throw cause;

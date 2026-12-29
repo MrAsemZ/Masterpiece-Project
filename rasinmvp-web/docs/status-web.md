@@ -1,5 +1,27 @@
 # Rasin frontend status
 
+## Chart of Accounts · Tree and account actions
+
+The directory is now a full-width account tree under Assets, Liabilities, Equity, Income and Expenses. The account rows identify the amount posted directly to each account. Group totals come from the API and remain labeled separately.
+
+| Check | Executed result |
+| --- | --- |
+| Browse and search | The five groups, type filter, keyboard expansion, and search by name or code worked at 390, 768 and 1440 px. Clearing search restored the prior collapsed branch. Nested paths and long names fit in both themes. |
+| Create and move | Adding a child sent `POST /api/categories` with its parent and returned 201. Moving an existing expense account sent `PATCH /api/accounts/{id}/parent` and returned 200. Moving back into a collapsed branch revealed the destination and returned focus to the moved row. Escape returned focus to the trigger. |
+| History and fallback | The moved account kept its ID, $43.27 direct balance, and the same posted purchase in account activity. The isolated journal entry and line counts stayed the same through tree edits. A 409 from the chart opened the accounts directory with unavailable balances. |
+| Read-only | A synthetic impersonation session could see account activity and the tree, with Add account and row actions disabled. The existing server-side impersonation checks were exercised separately in Laravel. |
+
+All 54 browser checks passed using real Laravel routes with isolated SQLite. Laravel passed 6 tests with 71 assertions. Build finished with `✓ built in 1.24s` and lint exited 0 without diagnostics. The browser and all fixture processes were closed. Posting destinations and archive guidance are the next workstreams.
+
+- [AccountsPage.jsx](../src/features/app/AccountsPage.jsx) renders the directory, branch state, row actions and activity links.
+- [accounts.css](../src/features/app/accounts.css) lays out the nested rows and responsive controls.
+- [AccountEditor.jsx](../src/features/app/AccountEditor.jsx) opens the shared editor with the selected parent and type.
+- [AccountParentDialog.jsx](../src/features/app/AccountParentDialog.jsx) previews a move and reports the saved destination.
+- [AccountParentPicker.jsx](../src/features/app/AccountParentPicker.jsx) shows parent paths and excludes descendants.
+- [accountPaths.js](../src/features/app/accountPaths.js) formats paths from account relationships.
+- [DESIGN.md](../DESIGN.md) records the tree layout and balance labels.
+- [Chart of Accounts plan](../../docs/chart-of-accounts-follow-up.md) records the implementation sequence and acceptance checks.
+
 ## Phase 4 · Profile and daily email preferences
 
 The daily email form was saving to the API and updating a different cache entry from the one it reads. A browser test reproduced stale consent and time zone values when leaving Profile and coming straight back. The form now updates the signed-in customer’s cached settings from the save response.
@@ -325,6 +347,108 @@ The sync button shows “Checking for new transactions…” while the page chec
 Build exited 0 with `✓ built in 543ms`. Lint exited 0 with `> oxlint` and no diagnostics. Intercepted browser checks passed at 390, 768 and 1440 px. The merchant rule passed at 390 and 1440 px, including the existing API’s duplicate error, dismissal, and focus return. Long bank names and actions fit at 390, 768, 1180 and 1440 px in light and dark. All owned Edge processes closed. The proof used fixture responses and ran without the live database. [Browser results](C:/Users/Orange/AppData/Local/Temp/rasin-bank-proof-QI1NYn/results.json) · [Bank layout](C:/Users/Orange/AppData/Local/Temp/rasin-bank-proof-QI1NYn/1180-long-bank-dark.png)
 
 Manual check. In **Transactions**, open **Create merchant rule**, enter a merchant such as a recurring software vendor, and select a category. The rule suggests that category on future matching imports. Category confidence and recurring transaction conditions for auto-approval remain a separate posting policy decision. The current app requires approval for each transaction.
+
+## Chart of Accounts follow-up · posting destinations
+
+In **Review Queue**, check **Paid from** and **Record to**, then choose another bookkeeping category. Verify that the destination updates before approval. Open the bulk preview to check both paths, or press Escape to return to the bulk button. In **Transactions**, open **Posted to** to see the activity for the account that received the journal posting. Default activity from this link covers all dates.
+
+- `../api/app/Http/Controllers/Api/CategoryController.php` matches each visible category to a unique active account using the existing resolver.
+- `../api/app/Http/Resources/Api/CategoryResource.php` returns nullable `record_account_id` for category reads.
+- `../api/app/Services/CustomerTransactions.php` reads the counter account from the actual journal posting for approved rows on the page.
+- `../api/app/Http/Resources/Api/TransactionResource.php` returns nullable `posted_account_id` for history reads.
+- `../docs/user-app-endpoints.md` documents the two read fields.
+- `src/features/app/accountPaths.js` formats the category and full account path.
+- `src/features/app/useAccountPaths.js` resolves account IDs from the customer account directory.
+- `src/features/app/ReviewPage.jsx` shows source and destination and updates the path when a category changes.
+- `src/features/app/ReviewDialogs.jsx` shows both paths for each purchase in the bulk preview.
+- `src/features/app/review-ledger.css` wraps posting paths and aligns amounts with purchases.
+- `src/features/app/TransactionsPage.jsx` links to the original posted account and names the active account filter.
+- `src/features/app/history.css` keeps long posting paths readable in phone rows.
+- `src/features/app/PurchaseRulesPage.jsx` shows the destination path for saved rules.
+- `src/features/app/CreateMerchantRule.jsx` uses the same paths when choosing a rule category.
+
+The existing approval routes still check posting eligibility. The API changes add read fields to category and transaction history responses. Archive visibility and guidance are the next milestone. Grouping-only accounts and actions that move money remain policy decisions for A’sem.
+
+| Check | Observed result |
+| --- | --- |
+| Change the bank purchase category | `PATCH /api/review-queue/3/category` returned 200. The destination changed when the category was selected, and the save confirmation said the transaction was still pending. |
+| Approve a bank purchase and bulk-approve a card purchase | `POST /api/review-queue/3/approve` and `POST /api/review-queue/approve-bulk` returned 200. Each purchase produced one two-line journal entry with the source and exact child account. |
+| Follow the historical account link | `GET /api/transactions?ledger_account_id=22` returned 200 and included both April 2025 purchases with their original dates, amounts, source IDs, and stored destination IDs. Moves updated the breadcrumb and category remapping preserved the posted-account link. |
+| Reject stale, repeated, and unmapped approvals | The three isolated approval attempts returned 409. The unmapped purchase stayed pending and created no journal entry. An approved history row with no journal showed an unavailable account and had no destination link. |
+
+Browser verification passed 76 checks across 390, 768, and 1440 px using the existing frontend with requests routed through Laravel and disposable SQLite databases. The browser and all fixture processes closed. Build reported `✓ built in 2.08s`, lint exited 0 with no diagnostics, and all four PHP files passed syntax checks. The focused hierarchy and impersonation tests passed 6 tests and 71 assertions. An expanded test run passed 19 of 20 tests. Its failure is the existing single-day Review Queue filter in the SQLite harness. A direct reproduction returned zero pending rows for a purchase's exact date and one when the range ended the following day. Behavior on the configured MySQL database remains unverified.
+
+## Create a subaccount from Review and archive manual accounts
+
+In **Review Queue**, select the custom category you want or choose **Create a category**. For income and expenses, the form lets you pick a **Parent account** and previews the full destination. Saving selects the category for the pending transaction. Approval records the transaction in that account.
+
+In **Chart of Accounts**, open the account’s row menu and choose **Archive account**. The confirmation shows the posted balance and date when available. Pending transactions and active direct subaccounts block archiving. **Show archived** reveals the account and its existing activity link. Use **Restore account** to make it active again. This applies to manual bank, credit card, and equity accounts. Archived accounts stay in ledger history and reported totals.
+
+- `src/features/app/ReviewDialogs.jsx` adds the optional parent picker and destination preview.
+- `src/features/app/ReviewPage.jsx` provides the account directory to the category dialog.
+- `src/features/app/review-ledger.css` wraps the parent picker and long preview text.
+- `src/features/app/AccountStatusDialog.jsx` guides archive and restore, including balance, pending-work, and subaccount states.
+- `src/features/app/AccountsPage.jsx` filters archived accounts and preserves active children, paths, and account activity links.
+- `src/features/app/AccountEditor.jsx` keeps manual account details and status actions in their respective dialogs.
+- `src/features/app/accounts.css` styles the archive filter and its help text.
+- `../api/app/Services/ManualAccounts.php` blocks archiving when an active direct subaccount exists.
+- `../api/tests/Feature/AccountHierarchyTest.php` checks that the guard, archive, and restore preserve the hierarchy and journal.
+- `../docs/user-app-endpoints.md` documents the archive guard.
+- `../docs/chart-of-accounts-follow-up.md` records the MVP eligibility scope and correction policy still to decide.
+
+| Check | Observed result |
+| --- | --- |
+| Create and post to a custom child from Review | The request to `POST /api/categories` included the parent ID and returned 201. `POST /api/review-queue/3/approve` returned 200. The journal debited the new child for 2,458 cents and credited Business Checking for the same amount. |
+| Archive and restore | The status updates at `PATCH /api/accounts/21` both returned 200. The account hid and returned as expected. The archived account’s history still loaded with the posted purchase. Report totals and journal entries stayed the same. |
+| Archive blockers and balance states | Direct attempts to archive a manual account with pending transactions or an active child returned 409. The dialog displayed the relevant action. The zero-balance archive succeeded. A synthetic missing posting showed the unavailable balance state. |
+
+Build finished with `✓ built in 678ms`. Lint exited 0 with no diagnostics. The focused account hierarchy, impersonation, and custom category tests passed 9 tests and 92 assertions. Browser verification passed 90 checks at 390, 768, and 1440 px against Laravel backed by disposable SQLite. The temporary browser and fixtures closed after verification. Moving money and correcting an already posted destination remain separate approval decisions.
+
+## Phase 4 · SMS sign-in
+
+The browser reproduced a stale enrollment form after a successful confirmation. Profile now updates the signed-in customer’s SMS settings from the confirmation response. An expired enrollment goes back to the phone and current-password form. An expired login code goes back to the password form, keeps the email address, and focuses the password field. Profile shows separate messages for an enrolled customer with unavailable delivery and a customer who has yet to enroll.
+
+| Check | Observed result |
+| --- | --- |
+| Enrollment | `POST /api/security/sms/start` returned 202. An expired confirmation returned 409 and brought back the send form. A new confirmation returned 200. Profile immediately showed the masked number on the same-page revisit and persisted after reload. |
+| Sign-in | `POST /login` returned 202 and opened the masked challenge. `POST /login/sms-otp` went back to the password form on 409. A fresh simulated code returned 204 and opened the workspace. |
+| Limits and reset | The isolated API suite verified send and check limits, expiry, replay, provider unavailability, and password reset. Reset invalidated the old challenge and the replacement password still required a fresh SMS challenge. |
+| Lost phone | The link opened Contact with the **Sign-in help** topic. Live delivery and account recovery remain unverified pending an approved test recipient, a support destination, and a recovery policy. |
+
+- `src/features/app/NotificationSettings.jsx` updates the customer-scoped SMS cache and guides users through an expired enrollment or unavailable delivery.
+- `src/features/app/CustomerAuthPage.jsx` returns an expired sign-in to the password form while preserving the email address.
+- `../api/tests/Feature/SmsOtpTest.php` verifies resend limits, code-check limits, and the password reset boundary.
+- `../docs/rasin-seven-phase-plan.md` records the resumed sequence and launch blockers.
+
+Build finished with `✓ built in 562ms`. Lint exited 0 with no diagnostics. `SmsOtpTest` passed 7 tests with 89 assertions. Browser verification passed 42 checks at 390, 768 and 1440 px through Laravel with disposable SQLite and a simulated sender. The temporary browser and PHP fixtures closed. Production delivery and the full MySQL test suite remain unverified. The next task is Help and Contact.
+
+## MVP priority · Live customer impersonation paused
+
+Admin user details no longer offer **View as user**. The start route returns `403` without resolving the requested customer. Older sessions receive a neutral bootstrap marker. The workspace does not mount customer pages in that state, and the API denies direct reads and writes. **Return to administration** uses the existing exit endpoint to restore the administrator’s session.
+
+- `src/features/admin/UserDetailPage.jsx` removes the **View as user** action.
+- `src/features/admin/AdminLayout.jsx` removes the former customer-session banner.
+- `src/features/admin/api.js` removes the start request from the browser client.
+- `src/features/admin/types.d.ts` removes the unused start response type.
+- `src/features/app/CustomerLayout.jsx` shows a pause screen without mounting customer pages or loading review counts.
+- `src/features/app/customer-shell.css` centers the pause screen on narrow and wide layouts.
+- `src/features/app/client.js` recognizes the neutral bootstrap marker for an older session.
+- `../api/app/Http/Controllers/Admin/ImpersonationController.php` rejects new sessions and keeps the legacy exit path.
+- `../api/app/Http/Middleware/BlockWritesWhileImpersonating.php` blocks legacy customer data reads and writes.
+- `../api/app/Http/Middleware/BlockSuspendedUser.php` lets older sessions reach the neutral bootstrap and exit even when the former target is suspended or closed.
+- `../api/routes/api.php` returns a neutral session response with no customer identity or details.
+- `../api/tests/Feature/ImpersonationTest.php` verifies blocked starts, blocked data access, neutral bootstrap, no audit side effects, and the exit path.
+- `../api/tests/Feature/AccountingTest.php` updates the old-session posting boundary case.
+- `../api/tests/Feature/FederalTaxPreviewTest.php` updates the old-session tax visibility case.
+- `../api/tests/Feature/BillingCheckoutTest.php` preserves the Checkout block for old sessions.
+- `../api/tests/Feature/BillingControllerTest.php` verifies that old sessions cannot read billing or access the portal or receipts.
+- `../api/tests/Feature/CustomerDemoApiTest.php` verifies the old-session dashboard and write boundary.
+- `../api/tests/Feature/LastActiveTest.php` keeps the no-activity-change assertion for older sessions.
+- `../docs/user-app-endpoints.md` records the updated session contract.
+- `../docs/rasin-seven-phase-plan.md` points to the revised priorities.
+- `../docs/rasin-mvp-support-billing-design.md` records the support report, Sandbox billing, paid access, and redesign milestones.
+
+Build finished with `✓ built in 879ms`. Lint exited 0 without diagnostics. The isolated API privacy runs passed 11 tests and 94 assertions. They verified direct `403` responses for the old start route and customer reads, plus `200` when restoring the administrator through the exit route. The browser passed 18 checks at 390 and 1440 px. It used real Laravel for admin sign-in and the denied start, and a simulated older-session response for rendering and navigation. The four inspected customer routes sent no customer-data requests in the paused state. Temporary Edge and SQLite fixtures closed. A broader SQLite run still showed a separate exact-date Transactions filter failure. The MySQL-only accounting and tax suites were syntax-checked and remain unverified here.
 
 ## Workspace problem reports
 

@@ -1,0 +1,25 @@
+.customer-auth-page .customer-auth-brand em { color: var(--viz-teal); font-weight: 400; }
+.customer-auth-page .customer-auth-card {
+  border: 1px solid var(--ledger-rule);
+  border-top: 4px solid var(--primary);
+  background: var(--card);
+  box-shadow: 0 16px 48px #0625170b;
+}
+.customer-auth-form label:focus-within { color: var(--primary); }
+.customer-auth-form [aria-invalid="true"] { border-color: var(--viz-coral); }
+.customer-auth-form .form-error { font-weight: 500; color: var(--viz-coral); }
+.customer-auth-links a { display: inline-block; min-height: 26px; }
+@media (min-width: 901px) {
+  main.customer-auth-page {
+    background: repeating-linear-gradient(to bottom, transparent 0 39px, color-mix(in srgb, var(--ledger-rule) 36%, transparent) 39px 40px),
+      linear-gradient(90deg, var(--ledger-paper), var(--bg) 62%);
+    background-size: 46% 100%, cover;
+    background-repeat: no-repeat;
+    grid-template-rows: min-content min-content;
+  }
+  .customer-auth-page .customer-auth-brand { align-self: end; }
+  .customer-auth-page .customer-auth-brand .brand { color: var(--primary); }
+}
+@media (max-width: 440px) {
+  .customer-auth-page .customer-auth-card { padding: 22px 18px; }
+}

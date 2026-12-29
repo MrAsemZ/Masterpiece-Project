@@ -253,8 +253,8 @@ export const emptyAssistantHistory = { ...emptyPage, provider: 'demo', available
 export const sampleAssistantHistory = {
   ...emptyPage, provider: 'demo', available: true, total: 2,
   data: [
-    { id: 72, role: 'user', provider: null, content: 'How much have I spent on software?', created_at: '2026-10-15T10:25:00Z', source: null },
-    { id: 73, role: 'assistant', provider: 'demo', content: 'Your approved software expenses total $8,000.00 for this period.', created_at: '2026-10-15T10:25:04Z', source: { ...period, approved_transaction_count: 19 } },
+    { id: 72, role: 'user', provider: null, content: 'How do I review a software subscription?', created_at: '2026-10-15T10:25:00Z', source: null },
+    { id: 73, role: 'assistant', provider: 'demo', content: 'Open Review, select the subscription and check its category. Correct the category if needed, then approve the transaction.', created_at: '2026-10-15T10:25:04Z', source: null },
   ],
 };
 

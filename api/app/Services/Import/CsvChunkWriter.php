@@ -7,6 +7,7 @@ use App\Models\Suggestion;
 use App\Models\Transaction;
 use App\Observers\AuditObserver;
 use App\Services\Categorization\TransactionSuggestion;
+use App\Services\Review\PurchaseAutoApproval;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,7 @@ class CsvChunkWriter
     public function __construct(
         private TransactionSuggestion $suggestions,
         private AuditObserver $audit,
+        private PurchaseAutoApproval $automation,
     ) {}
 
     public function write(ImportBatch $batch, array $chunk, Collection $merchantCategories): void
@@ -43,7 +45,7 @@ class CsvChunkWriter
 
         $proposals = $unmatched = [];
         foreach ($transactions as $transaction) {
-            $attributes = $this->suggestions->attributes($transaction, $merchantCategories);
+            $attributes = $this->suggestions->attributes($transaction, $merchantCategories, newPurchase: true);
             $proposals[$transaction->id] = new Suggestion($attributes + [
                 'user_id' => $batch->user_id, 'transaction_id' => $transaction->id, 'status' => 'pending',
             ]);
@@ -59,9 +61,10 @@ class CsvChunkWriter
             $created[] = $suggestions[$transaction->id];
         }
         $this->audit->createdMany($created);
+        $this->automation->queueRecurring((int) $batch->user_id, $transactions);
 
         if ($unmatched !== []) {
-            $this->suggestions->queueUnmatched($unmatched, (int) $batch->user_id);
+            $this->suggestions->queueUnmatched($unmatched, (int) $batch->user_id, newPurchase: true);
         }
     }
 

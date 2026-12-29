@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ThemeContext } from './ThemeContext';
-import { applyTheme, darkThemeQuery, readThemePreference, saveThemePreference, themePreference, themeStorageKey } from './preference';
+import { applyMotion, motionStorageKey, readMotion, reducedMotionQuery, applyTheme, darkThemeQuery, readThemePreference, saveThemePreference, themePreference, themeStorageKey } from './preference';
 
 function readFlag(key, enabledValue) {
   try { return localStorage.getItem(key) === enabledValue; } catch { return false; }
@@ -25,6 +25,19 @@ function useAppearanceFlag(key, attribute, on, off) {
 
 export default function ThemeProvider({ children }) {
   const [preference, setPreference] = useState(readThemePreference);
+  const [motion, setPreferenceMotion] = useState(readMotion);
+  const setMotion = useCallback(value => {
+    setPreferenceMotion(value);
+    try { localStorage.setItem(motionStorageKey, value); } catch { /* Keep the session choice. */ }
+  }, []);
+  useLayoutEffect(() => {
+    const media = window.matchMedia(reducedMotionQuery);
+    applyMotion(motion, media.matches);
+    if (motion !== 'system') return undefined;
+    const sync = event => applyMotion(motion, event.matches);
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [motion]);
   const [compact, setCompact] = useAppearanceFlag('rasin.table-density', 'tableDensity', 'compact', 'comfortable');
   const [contrast, setContrast] = useAppearanceFlag('rasin.contrast', 'contrast', 'high', 'standard');
   const setTheme = useCallback(value => {
@@ -44,12 +57,13 @@ export default function ThemeProvider({ children }) {
 
   useEffect(() => {
     const sync = event => {
+      if (!event.key || event.key === motionStorageKey) setPreferenceMotion(readMotion());
       if (event.key === themeStorageKey || event.key === null) setPreference(readThemePreference());
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
 
-  const value = useMemo(() => ({ preference, setTheme, compact, setCompact, contrast, setContrast }), [preference, setTheme, compact, setCompact, contrast, setContrast]);
+  const value = useMemo(() => ({ preference, setTheme, motion, setMotion, compact, setCompact, contrast, setContrast }), [preference, setTheme, motion, setMotion, compact, setCompact, contrast, setContrast]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

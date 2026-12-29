@@ -7,9 +7,11 @@ use App\Http\Requests\Api\BillingIndexRequest;
 use App\Http\Requests\Api\BillingPortalRequest;
 use App\Http\Requests\Api\BillingReceiptRequest;
 use App\Http\Resources\Api\BillingResource;
+use App\Services\Billing\BillingFailure;
 use App\Services\Billing\StripeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Schema;
 
 class BillingController extends Controller
 {
@@ -17,15 +19,35 @@ class BillingController extends Controller
 
     public function __invoke(BillingIndexRequest $request): JsonResponse
     {
-        $this->stripe->requireConfiguration();
+        $configured = true;
+        try {
+            $this->stripe->requireConfiguration();
+        } catch (BillingFailure) {
+            $configured = false;
+        }
+
         $user = $request->user();
-        $subscription = $user->activeStripeSubscription ?? $user->stripeSubscriptions()->latest('id')->first();
-        $invoices = $user->stripeInvoices()
+        $subscriptionsAvailable = Schema::hasTable('stripe_subscriptions');
+        $invoicesAvailable = Schema::hasTable('stripe_invoices');
+        $configured = $configured && $subscriptionsAvailable && $invoicesAvailable
+            && Schema::hasColumn('stripe_customers', 'checkout_session_id')
+            && Schema::hasColumns('stripe_subscriptions', ['card_brand', 'card_last_four'])
+            && Schema::hasTable('stripe_webhook_events');
+        $subscription = $subscriptionsAvailable
+            ? ($user->activeStripeSubscription ?? $user->stripeSubscriptions()->latest('id')->first())
+            : null;
+        $invoices = $invoicesAvailable ? $user->stripeInvoices()
             ->whereIn('status', ['open', 'paid', 'void', 'uncollectible'])
-            ->latest('issued_at')->latest('id')->paginate($request->integer('per_page', 25));
+            ->latest('issued_at')->latest('id')->paginate($request->integer('per_page', 25))
+            : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 25);
 
         return response()->json(BillingResource::make($subscription, $invoices,
-            $request->hasSession() && $request->session()->has('admin_impersonator_id')));
+            ! $configured || ($request->hasSession() && $request->session()->has('admin_impersonator_id')))
+            + [
+                'billing_configured' => $configured,
+                'subscriptions_available' => $subscriptionsAvailable,
+                'invoices_available' => $invoicesAvailable,
+            ]);
     }
 
     public function portal(BillingPortalRequest $request): JsonResponse

@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('api', BlockSuspendedUser::class);
         $middleware->appendToGroup('api', BlockWritesWhileImpersonating::class);
         $middleware->appendToGroup('api', TrackLastActive::class);
+        $middleware->appendToGroup('web', \App\Http\Middleware\EnsureResetDelivery::class);
         $middleware->appendToGroup('web', BlockSuspendedUser::class);
         $middleware->appendToGroup('web', BlockWritesWhileImpersonating::class);
     })

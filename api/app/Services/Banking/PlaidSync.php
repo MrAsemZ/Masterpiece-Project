@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Categorization\MerchantRules;
 use App\Services\Categorization\TransactionSuggestion;
+use App\Services\Review\PurchaseAutoApproval;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -17,12 +18,13 @@ class PlaidSync
         private PlaidClient $client,
         private TransactionSuggestion $suggestions,
         private MerchantRules $rules,
+        private PurchaseAutoApproval $automation,
     ) {}
 
     public function run(int $connectionId): void
     {
         $connection = PlaidConnection::with('user')->find($connectionId);
-        if (! $connection || $connection->user->is_admin || $connection->user->status !== 'active') {
+        if (! $connection || $connection->status === 'disconnected' || $connection->user->is_admin || $connection->user->status !== 'active') {
             return;
         }
 
@@ -33,7 +35,7 @@ class PlaidSync
                 throw $failure;
             }
 
-            PlaidConnection::query()->whereKey($connection->id)->where('cursor', $connection->cursor)
+            PlaidConnection::query()->whereKey($connection->id)->where('status', '!=', 'disconnected')->where('cursor', $connection->cursor)
                 ->update(['status' => 'reconnect_required']);
 
             return;
@@ -42,7 +44,7 @@ class PlaidSync
         DB::transaction(function () use ($connection, $delta): void {
             $owner = User::query()->lockForUpdate()->findOrFail($connection->user_id);
             $current = PlaidConnection::query()->lockForUpdate()->findOrFail($connection->id);
-            if ($owner->is_admin || $owner->status !== 'active') {
+            if ($current->status === 'disconnected' || $owner->is_admin || $owner->status !== 'active') {
                 return;
             }
             if ($current->cursor !== $connection->cursor) {
@@ -52,8 +54,15 @@ class PlaidSync
             $accounts = $this->mapAccounts($owner, $current, $delta['accounts']);
             $merchantCategories = $this->rules->categoriesFor($owner);
 
-            foreach ($delta['updates'] as $id => $row) {
-                $this->apply($owner, $current, (string) $id, $row, $accounts, $merchantCategories);
+            $purchases = [];
+            foreach ($delta['updates'] as $id => $change) {
+                $purchase = $this->apply($owner, $current, (string) $id, $change['row'], $accounts, $merchantCategories, $change['added']);
+                if ($purchase !== null) {
+                    $purchases[] = $purchase;
+                }
+            }
+            if ($purchases !== []) {
+                $this->automation->queueRecurring($owner->id, $purchases);
             }
 
             $current->update([
@@ -91,11 +100,15 @@ class PlaidSync
             foreach ($page['accounts'] ?? [] as $account) {
                 $accounts[$account['account_id']] = $account;
             }
-            foreach (array_merge($page['added'] ?? [], $page['modified'] ?? []) as $row) {
-                $updates[$row['transaction_id']] = $row;
+            foreach ($page['added'] ?? [] as $row) {
+                $id = $row['transaction_id'];
+                $updates[$id] = ['row' => $row, 'added' => $updates[$id]['added'] ?? true];
+            }
+            foreach ($page['modified'] ?? [] as $row) {
+                $updates[$row['transaction_id']] = ['row' => $row, 'added' => false];
             }
             foreach ($page['removed'] ?? [] as $row) {
-                $updates[$row['transaction_id']] = null;
+                $updates[$row['transaction_id']] = ['row' => null, 'added' => false];
             }
             if (! $page['has_more']) {
                 return [
@@ -156,19 +169,20 @@ class PlaidSync
         ?array $row,
         Collection $accounts,
         Collection $merchantCategories,
-    ): void {
+        bool $added,
+    ): ?Transaction {
         $existing = $owner->transactions()->where('plaid_connection_id', $connection->id)
             ->where('plaid_transaction_id', $id)->lockForUpdate()->first();
 
         if ($row === null) {
             $existing?->update(['bank_feed_state' => $existing->status === 'approved' ? 'needs_attention' : 'removed']);
 
-            return;
+            return null;
         }
 
         $account = $accounts->get($row['account_id'] ?? '');
         if (! $account || ($row['pending'] ?? true) || ($row['iso_currency_code'] ?? null) !== 'USD') {
-            return;
+            return null;
         }
         $fields = $this->attributes($row, $account);
         if ($existing && $existing->status === 'approved') {
@@ -176,18 +190,18 @@ class PlaidSync
                 $existing->refresh()->update(['bank_feed_state' => 'needs_attention']);
             }
 
-            return;
+            return null;
         }
 
         if ($existing) {
             $existing->fill($fields + ['bank_feed_state' => null]);
             if (! $existing->isDirty()) {
-                return;
+                return null;
             }
             $existing->save();
             $existing->pendingSuggestion()->first()?->update($this->suggestions->attributes($existing, $merchantCategories));
 
-            return;
+            return null;
         }
 
         $transaction = $owner->transactions()->create($fields + [
@@ -196,8 +210,10 @@ class PlaidSync
             'plaid_connection_id' => $connection->id,
             'plaid_transaction_id' => $id,
         ]);
-        $transaction->suggestions()->create($this->suggestions->attributes($transaction, $merchantCategories)
+        $transaction->suggestions()->create($this->suggestions->attributes($transaction, $merchantCategories, $added)
             + ['user_id' => $owner->id, 'status' => 'pending']);
+
+        return $added ? $transaction : null;
     }
 
     private function attributes(array $row, Account $account): array

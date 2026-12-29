@@ -58,12 +58,17 @@ class AccountHierarchyTest extends TestCase
             $this->patchJson("/api/accounts/$child/parent", ['parent_account_id' => $invalid])
                 ->assertUnprocessable()->assertJsonValidationErrors('parent_account_id');
         }
-        $this->patchJson("/api/accounts/$bank", ['is_active' => false])->assertOk();
+        $this->patchJson("/api/accounts/$bank", ['is_active' => false])->assertConflict();
+        $this->patchJson("/api/accounts/$child", ['is_active' => false])->assertOk()->assertJsonPath('account.is_active', false);
+        $this->patchJson("/api/accounts/$bank", ['is_active' => false])->assertOk()->assertJsonPath('account.is_active', false);
         $this->postJson('/api/accounts', ['name' => 'Another bank', 'type' => 'asset', 'parent_account_id' => $bank])
             ->assertUnprocessable()->assertJsonValidationErrors('parent_account_id');
         $this->assertSame($bank, Account::findOrFail($child)->parent_account_id);
 
         $this->actingAs($other)->patchJson("/api/accounts/$child/parent", ['parent_account_id' => null])->assertNotFound();
+        $this->actingAs($user)->patchJson("/api/accounts/$bank", ['is_active' => true])->assertOk()->assertJsonPath('account.is_active', true);
+        $this->patchJson("/api/accounts/$child", ['is_active' => true])->assertOk()->assertJsonPath('account.is_active', true);
+        $this->assertDatabaseCount('journal_entries', 0);
     }
 
     private function expense(User $user, string $name, ?int $parentId = null): Account

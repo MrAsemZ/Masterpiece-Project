@@ -9,6 +9,13 @@ class GeminiClient
 {
     private const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
+    private bool $transient = false;
+
+    public function transientFailure(): bool
+    {
+        return $this->transient;
+    }
+
     public function configured(): bool
     {
         $key = config('rasin.gemini.api_key');
@@ -35,6 +42,7 @@ class GeminiClient
 
     public function generate(string $instructions, string $input, ?array $schema = null): ?string
     {
+        $this->transient = false;
         if (! $this->configured() || $this->sensitive($input)) {
             return null;
         }
@@ -53,9 +61,11 @@ class GeminiClient
                     'generationConfig' => $generation,
                 ]);
         } catch (ConnectionException) {
+            $this->transient = true;
             return null;
         }
 
+        $this->transient = $response->serverError() || in_array($response->status(), [408, 429], true);
         if (! $response->ok() || $response->json('candidates.0.finishReason') !== 'STOP') {
             return null;
         }

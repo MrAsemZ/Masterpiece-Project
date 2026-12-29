@@ -53,12 +53,15 @@ class ManualAccounts
     public function update(User $user, int $id, array $data): Account
     {
         return DB::transaction(function () use ($user, $id, $data) {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $account = $user->accounts()->lockForUpdate()->findOrFail($id);
             abort_unless($account->isManual(), 403, 'Only manual accounts can be edited here.');
 
             if (isset($data['is_active']) && ! $data['is_active'] && $account->is_active) {
                 $pending = $user->transactions()->availableForReview()->where('account_id', $id)->exists();
                 abort_if($pending, 409, 'Review pending transactions before archiving this account.');
+                $children = $user->accounts()->where('parent_account_id', $id)->where('is_active', true)->exists();
+                abort_if($children, 409, 'Move or archive active subaccounts before archiving this account.');
             }
 
             $account->fill($data);

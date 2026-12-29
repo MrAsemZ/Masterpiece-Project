@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -120,6 +121,74 @@ class SmsOtpTest extends TestCase
         $this->travel(6)->minutes();
         $this->postJson('/login/sms-otp', ['code' => '012345'])->assertConflict();
         Http::assertSentCount(1);
+    }
+
+    public function test_enrollment_send_limit_expires_and_allows_a_fresh_code(): void
+    {
+        $this->configureProvider();
+        Http::fake([
+            'https://verify.twilio.com/v2/Services/*/Verifications' => Http::response(['sid' => self::PROVIDER_SID], 201),
+        ]);
+        $customer = User::factory()->create();
+        $this->actingAs($customer)->withHeader('Origin', 'http://localhost:5173');
+        $body = ['phone' => self::PHONE, 'current_password' => 'password'];
+
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $this->postJson('/api/security/sms/start', $body)->assertAccepted();
+        }
+        $this->postJson('/api/security/sms/start', $body)->assertTooManyRequests();
+        Http::assertSentCount(3);
+
+        $this->travel(11)->minutes();
+        $this->postJson('/api/security/sms/start', $body)->assertAccepted();
+        Http::assertSentCount(4);
+        $this->assertNull($customer->fresh()->sms_phone);
+    }
+
+    public function test_enrollment_limits_code_checks_and_keeps_the_phone_unverified(): void
+    {
+        $this->configureProvider();
+        Http::fake([
+            'https://verify.twilio.com/v2/Services/*/Verifications' => Http::response(['sid' => self::PROVIDER_SID], 201),
+            'https://verify.twilio.com/v2/Services/*/VerificationCheck' => Http::response(['status' => 'pending']),
+        ]);
+        $customer = User::factory()->create();
+        $this->actingAs($customer)->withHeader('Origin', 'http://localhost:5173');
+        $this->postJson('/api/security/sms/start', ['phone' => self::PHONE, 'current_password' => 'password'])->assertAccepted();
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson('/api/security/sms/confirm', ['code' => '000000'])
+                ->assertUnprocessable()->assertJsonValidationErrors('code');
+        }
+        $this->postJson('/api/security/sms/confirm', ['code' => '012345'])->assertTooManyRequests();
+        Http::assertSentCount(6);
+        $this->assertNull($customer->fresh()->sms_phone);
+    }
+
+    public function test_password_reset_invalidates_the_old_challenge_and_preserves_sms_sign_in(): void
+    {
+        $this->configureProvider();
+        Http::fake([
+            'https://verify.twilio.com/v2/Services/*/Verifications' => Http::response(['sid' => self::PROVIDER_SID], 201),
+        ]);
+        $customer = User::factory()->create(['sms_phone' => self::PHONE, 'sms_phone_verified_at' => now()]);
+        $this->withHeader('Origin', 'http://localhost:5173')->withCredentials();
+        $challenge = $this->postJson('/login', ['email' => $customer->email, 'password' => 'password'])->assertAccepted();
+        $this->carrySession($challenge);
+
+        $replacement = 'Synthetic-password-change!';
+        $this->postJson('/reset-password', [
+            'email' => $customer->email, 'password' => $replacement, 'password_confirmation' => $replacement,
+            'token' => Password::broker()->createToken($customer),
+        ])->assertOk();
+        $this->postJson('/login/sms-otp', ['code' => '012345'])->assertConflict();
+        $this->getJson('/api/user')->assertUnauthorized();
+        Http::assertSentCount(1);
+
+        $this->postJson('/login', ['email' => $customer->email, 'password' => $replacement])
+            ->assertAccepted()->assertJsonPath('otp_required', true);
+        $this->getJson('/api/user')->assertUnauthorized();
+        Http::assertSentCount(2);
     }
 
     private function configureProvider(): void

@@ -13,6 +13,7 @@ const ImportPage = lazy(() => import('./features/app/ImportPage'));
 const BankConnectionsPage = lazy(() => import('./features/app/BankConnectionsPage'));
 const ReviewPage = lazy(() => import('./features/app/ReviewPage'));
 const TransactionsPage = lazy(() => import('./features/app/TransactionsPage'));
+const PurchaseRulesPage = lazy(() => import('./features/app/PurchaseRulesPage'));
 const TaxPage = lazy(() => import('./features/app/TaxPage'));
 const AssistantPage = lazy(() => import('./features/app/AssistantPage'));
 const ProfilePage = lazy(() => import('./features/app/ProfilePage'));
@@ -66,6 +67,8 @@ export default function App() {
         <Route path="bank-connections" element={<BankConnectionsPage />} />
         <Route path="review" element={<ReviewPage />} />
         <Route path="transactions" element={<TransactionsPage />} />
+        <Route path="rules" element={<PurchaseRulesPage />} />
+        <Route path="purchase-rules" element={<Navigate to="/app/rules" replace />} />
         <Route path="tax" element={<TaxPage />} />
         <Route path="tax-estimate" element={<CustomerPageAlias pathname="/app/tax" />} />
         <Route path="assistant" element={<AssistantPage />} />

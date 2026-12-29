@@ -10,12 +10,52 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transaction extends Model
 {
+    public ?string $suggestionProgress = null;
+
     protected $fillable = ['user_id', 'account_id', 'import_batch_id', 'category_id', 'transacted_at', 'description', 'merchant', 'amount_cents', 'fingerprint', 'occurrence_index', 'status', 'plaid_connection_id', 'plaid_transaction_id', 'bank_feed_state'];
 
     public function scopeAvailableForReview(Builder $query): Builder
     {
         return $query->where('status', 'pending')
             ->where(fn ($rows) => $rows->whereNull('bank_feed_state')->orWhere('bank_feed_state', '!=', 'removed'));
+    }
+
+    public function scopeMissingPosting(Builder $query): Builder
+    {
+        return $query->where('status', 'approved')->whereDoesntHave('journalEntries',
+            fn ($entries) => $entries->whereColumn('journal_entries.user_id', 'transactions.user_id'));
+    }
+
+    // Compare separate sources within this customer and keep repeated purchases on the same source.
+    // A possible overlap requires an individual decision, never an automatic merge.
+    public function scopeWithOverlap(Builder $query): Builder
+    {
+        return $query->addSelect(['possible_overlap' => $this->overlappingTransactions()]);
+    }
+
+    public function scopeWithoutOverlap(Builder $query): Builder
+    {
+        return $query->whereNotExists($this->overlappingTransactions()->toBase());
+    }
+
+    private function overlappingTransactions(): Builder
+    {
+        $sandboxReview = app()->environment('local', 'testing')
+            && config('rasin.plaid.base_url', 'https://sandbox.plaid.com') === 'https://sandbox.plaid.com';
+
+        return self::query()->from('transactions as other')
+            ->selectRaw('1')->whereColumn('other.user_id', 'transactions.user_id')
+            ->whereColumn('other.transacted_at', 'transactions.transacted_at')
+            ->whereColumn('other.amount_cents', 'transactions.amount_cents')
+            ->whereColumn('other.account_id', '!=', 'transactions.account_id')
+            ->when($sandboxReview, fn (Builder $matches) => $matches->where(fn (Builder $rows) =>
+                $rows->whereNull('transactions.plaid_connection_id')->orWhereNull('transactions.plaid_transaction_id')
+                    ->orWhereNull('other.plaid_connection_id')->orWhereNull('other.plaid_transaction_id')))
+            ->where(fn ($rows) => $rows->whereNull('other.bank_feed_state')->orWhere('other.bank_feed_state', '!=', 'removed'))
+            ->where(fn ($rows) => $rows->whereColumn('other.description', 'transactions.description')
+                ->orWhere(fn ($merchants) => $merchants->where('other.merchant', '!=', '')
+                    ->whereColumn('other.merchant', 'transactions.merchant')))
+            ->limit(1);
     }
 
     protected function casts(): array
@@ -33,4 +73,10 @@ class Transaction extends Model
         return $this->hasOne(Suggestion::class)->ofMany(['id' => 'max'], fn ($query) => $query->where('status', 'pending'));
     }
     public function journalEntries(): HasMany { return $this->hasMany(JournalEntry::class); }
+
+    public function automaticApproval(): HasOne
+    {
+        return $this->hasOne(AuditLog::class, 'subject_id')
+            ->where('subject_type', $this->getMorphClass())->where('action', 'transaction.auto_approved');
+    }
 }

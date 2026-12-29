@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CreditCard } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { api } from '../../lib/api';
 import { appRequest } from './client';
@@ -22,7 +23,8 @@ export function BillingSection() {
   const invoices = data?.invoices;
   const result = new URLSearchParams(window.location.search).get('billing');
   const canSubscribe = !plan || plan.status === 'cancelled';
-  const pending = !!data && !readOnly && result === 'success' && (canSubscribe || plan.status === 'incomplete');
+  const configured = data?.billing_configured === true;
+  const pending = configured && !readOnly && result === 'success' && (canSubscribe || plan.status === 'incomplete');
   const action = canSubscribe ? 'billingCheckout' : 'billingPortal';
 
   useEffect(() => {
@@ -40,7 +42,7 @@ export function BillingSection() {
   }, [loading]);
 
   async function openStripe() {
-    if (readOnly || busy || endpointUsesMock(action)) return;
+    if (!configured || readOnly || busy || endpointUsesMock(action)) return;
     setBusy(true);
     setError('');
     try {
@@ -57,11 +59,14 @@ export function BillingSection() {
   return (
     <section id="billing" className="card support-form" aria-labelledby="billing-title">
       <div className="support-actions">
-        <h2 id="billing-title">Billing</h2>
+        <h2 id="billing-title"><CreditCard size={18} aria-hidden="true" />Billing</h2>
         <span className="muted">Stripe Sandbox · Test payments only</span>
       </div>
       <SampleNotice endpoint="billing" />
-      <CustomerState loading={loading} error={loadError} retry={reload} />
+      {loadError ? <div role="alert">
+        <p>Billing status is unavailable. If you just checked out, verify your subscription before trying again.</p>
+        <Button type="button" onClick={() => reload()}>Retry billing</Button>
+      </div> : <CustomerState loading={loading} error={null} retry={reload} />}
       {data && !loadError && <>
         {pending ? (
           <div className="support-actions">
@@ -72,13 +77,14 @@ export function BillingSection() {
         ) : (
           <>
             {result === 'canceled' && canSubscribe && <p role="status">Checkout was canceled. You can try again when ready.</p>}
-            <div className="support-actions">
+            <div className="support-actions billing-plan">
               <div>
                 <h3>{plan?.name ?? 'Rasin plan'}</h3>
-                <p className="muted" role="status">{plan ? labels[plan.status] : 'No subscription yet'}</p>
+                <p className="muted" role="status">{plan ? (configured ? '' : 'Last recorded · ') + (labels[plan.status] ?? 'Status unknown') : data.subscriptions_available === false ? 'Subscription status unknown' : 'No subscription on file'}</p>
               </div>
               <strong className="support-plan-price">{plan ? money(plan.amount_cents) : '$19.99'}<small> USD / month</small></strong>
             </div>
+            {!configured && <p role="status">Stripe Sandbox setup is incomplete. Live status and billing actions are unavailable. {data.subscriptions_available === false || data.invoices_available === false ? 'Local billing records are unavailable.' : 'Check the sandbox configuration before using checkout.'}</p>}
             {!canSubscribe && (
               <dl className="support-facts">
                 <div><dt>{plan.ends_on ? 'Plan ends' : 'Next charge'}</dt><dd>{plan.ends_on ?? plan.next_charge_on ?? 'No charge scheduled'}</dd></div>
@@ -86,21 +92,21 @@ export function BillingSection() {
               </dl>
             )}
             {error && <p className="form-error" role="alert">{error}</p>}
-            <ActionButton type="button" variant="primary" onClick={openStripe} disabled={busy || endpointUsesMock(action)}>
+            <ActionButton type="button" variant="primary" onClick={openStripe} disabled={!configured || readOnly || busy || endpointUsesMock(action)}>
               {busy ? 'Opening Stripe…' : canSubscribe ? 'Subscribe' : 'Manage billing'}
             </ActionButton>
             {endpointUsesMock(action) && <p className="muted">Billing actions are unavailable in sample mode.</p>}
           </>
         )}
         <h3>Invoices</h3>
-        {invoices.data.length === 0 && <p className="muted">No invoices yet.</p>}
+        {invoices.data.length === 0 && <p className="muted">{data.invoices_available === false ? 'Invoice history unavailable' : 'No invoices on file.'}</p>}
         <div className="support-invoice-list">
           {invoices.data.map(invoice => (
             <div className="support-invoice" key={invoice.id}>
               <span>{invoice.issued_on}</span>
               <strong>{money(invoice.amount_cents)}</strong>
               <span>{invoice.status}</span>
-              {!readOnly && !endpointUsesMock('billingReceipt') && invoice.downloadable ? (
+              {configured && !readOnly && !endpointUsesMock('billingReceipt') && invoice.downloadable ? (
                 <a href={api.getUri({ url: MOCK_ENDPOINTS.billingReceipt.path.replace(':id', encodeURIComponent(invoice.id)) })}>View receipt</a>
               ) : <span className="muted">Receipt unavailable</span>}
             </div>

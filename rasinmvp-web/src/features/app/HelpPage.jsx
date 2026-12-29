@@ -5,7 +5,7 @@ import './support-pages.css';
 import './guides.css';
 
 const glossary = [
-  ['Confidence', 'How closely a transaction matches a suggested category. Check the suggestion before approving.'],
+  ['Confidence', 'How closely a transaction matches a suggested category. Purchases stay in Review unless they match an auto-approval rule you enabled.'],
   ['Approve', 'Confirm the final category and post the transaction to your books. Pending transactions stay out of book totals.'],
   ['Uncategorized', 'A transaction with no category selected yet. Choose one before approval.'],
   ['Net profit', 'Book revenue minus the full cost of business expenses.'],
@@ -39,12 +39,17 @@ const guides = [
   {
     id: 'review', title: 'Review Queue', path: '/app/review',
     summary: 'Check the suggested categories before adding transactions to your books.',
-    steps: ['Open a transaction and check its suggested category, source, and confidence. Use Bookkeeping category to change the choice.', 'Choose Approve transaction to post it. Use Create a category in the picker if you need a new one.', 'Approve high confidence opens a confirmation for eligible high-confidence suggestions.'],
+    steps: ['Open a transaction and check its suggested category, source, and confidence. Use Bookkeeping category to change the choice.', 'Choose Approve transaction to post it. Use Create a category in the picker if you need a new one.', 'Approve high confidence opens a confirmation for eligible high-confidence suggestions across your current Review filters.'],
   },
   {
     id: 'transactions', title: 'Transactions', path: '/app/transactions',
     summary: 'Find pending and approved transactions across accounts.',
-    steps: ['Search by description or merchant, or narrow the list by status, category, and dates.', 'Open a suggestion to read why Rasin chose that category.'],
+    steps: ['Search by description or merchant, or narrow the list by status, category, and dates.', 'Open a suggestion to read why Rasin chose that category. Use Create rule on a categorized transaction to carry its details into Rules.'],
+  },
+  {
+    id: 'rules', title: 'Rules', path: '/app/rules',
+    summary: 'Choose when Rasin suggests a category or can approve a future purchase.',
+    steps: ['Create a category suggestion for a merchant when you want to keep approving each match yourself.', 'To approve automatically, choose an exact merchant and amount or a category and minimum AI confidence. Save the rule, then enable it separately.', 'Check the effective date. Use Pause rule to stop future matches from being approved automatically.'],
   },
   {
     id: 'chart-of-accounts', title: 'Chart of Accounts', path: '/app/accounts',
@@ -59,7 +64,7 @@ const guides = [
   {
     id: 'ai-assistant', title: 'AI Assistant', path: '/app/assistant',
     summary: 'Ask general bookkeeping questions or use an example prompt to get started.',
-    steps: ['Type your question without personal or financial details.', 'The assistant can explain concepts. Use Review or Transactions to work with transactions.'],
+    steps: ['Type your question without personal or financial details.', 'The assistant can explain concepts. Use Review, Rules, or Transactions to make changes to your books.'],
   },
   {
     id: 'profile', title: 'Profile and billing', path: '/app/profile',

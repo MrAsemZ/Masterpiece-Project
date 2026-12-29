@@ -1,10 +1,9 @@
+import LedgerMark from '../../components/ui/LedgerMark';
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Bot, CreditCard, FileClock, Flag, LayoutDashboard, LogOut, Menu, Users } from 'lucide-react';
+import { ArrowLeft, Bot, CreditCard, FileClock, Flag, LayoutDashboard, LogOut, Menu, Users } from 'lucide-react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useAuth } from '../auth/useAuth';
-import { adminApi } from './api';
-import { Button } from '../../components/ui';
 import { useToast } from '../../components/ui/useToast';
 import { SettingsPanel } from './SettingsPanel';
 import { ThemeContext } from '../theme/ThemeContext';
@@ -33,7 +32,7 @@ function isMobileHeader() {
 
 function LedgerBrand() {
   return <Link to="/admin" className="brand ledger-brand">
-    <BookOpen className="ledger-brand-mark" size={18} aria-hidden="true" />
+    <LedgerMark className="ledger-brand-mark" size={26} />
     Rasin <span>Admin</span>
   </Link>;
 }
@@ -43,7 +42,7 @@ function LedgerBrand() {
  */
 
 export default function AdminLayout() {
-  const { auth, refresh, signOut } = useAuth();
+  const { auth, signOut } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -101,10 +100,6 @@ export default function AdminLayout() {
       window.clearTimeout(sequenceTimer.current);
     };
   }, [navigate]);
-  async function exitImpersonation() {
-    try { await adminApi.stopImpersonation(); await refresh(); toast({ title: 'Exited read-only session', tone: 'success' }); navigate('/admin/users'); }
-    catch { toast({ title: 'Could not exit read-only session', tone: 'error' }); }
-  }
   async function logout() { try { await signOut(); navigate('/login'); } catch { toast({ title: 'Could not log out', tone: 'error' }); } }
   const sidebar = <>
     <nav className="side-nav" aria-label="Admin navigation">{nav.map(({ to, label, icon: Icon, end }) =>
@@ -149,7 +144,6 @@ export default function AdminLayout() {
     </aside>}
     <main className="main-content">
       {!mobile && <div className="admin-tools"><strong>Administration</strong>{settings}</div>}
-      {auth?.impersonating && <div className="impersonation-banner" role="status"><strong>Viewing as {auth.user.name}, read-only.</strong><span>Read-only: nothing you do here can change this user's data.</span><Button variant="secondary" size="sm" onClick={() => void exitImpersonation()}>Exit</Button></div>}
       <Outlet />
     </main>
   </div>;

@@ -37,8 +37,9 @@ class BlockSuspendedUser
             }
         }
 
-        if ($request->isMethod('DELETE') && $request->is('api/admin/impersonate')
-            && $request->hasSession() && $request->session()->has('admin_impersonator_id')) {
+        if ($request->hasSession() && $request->session()->has('admin_impersonator_id')
+            && ($request->routeIs('session.user', 'sanctum.csrf-cookie', 'logout')
+                || ($request->isMethod('DELETE') && $request->is('api/admin/impersonate')))) {
             return $next($request);
         }
 

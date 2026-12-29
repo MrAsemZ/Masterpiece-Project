@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ReceiptText } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { appRequest } from './client';
 import { money, useAppData } from './data';
@@ -6,7 +7,7 @@ import { ActionButton, SampleNotice } from './shared';
 import { useCustomer } from './useCustomer';
 
 function PaymentRows({ rows, today }) {
-  if (!rows.length) return <p className="muted">No payments recorded yet.</p>;
+  if (!rows.length) return <p className="muted payment-empty">No payments recorded yet.</p>;
   return <dl className="customer-ledger-rows">
     {rows.map(payment => <div key={payment.id}>
       <dt><time dateTime={payment.paid_on}>{payment.paid_on}</time>
@@ -69,7 +70,7 @@ export default function TaxPayments({ year, today, snapshot }) {
       {snapshot ? <PaymentRows rows={snapshot} today={today} /> : <PaymentHistory year={year} today={today} />}
     </div>
     <form className="support-form" onSubmit={save}>
-      <h3>Record a payment</h3>
+      <h3><ReceiptText size={18} aria-hidden="true" />Record a payment</h3>
       <p>This records a payment you already made. It does not send money. Categorizing a bank transaction won’t add it here. Record each payment once.</p>
       <fieldset disabled={readOnly || busy}>
         <label>Payment date<input name="paid_on" type="date" required /></label>
@@ -77,7 +78,7 @@ export default function TaxPayments({ year, today, snapshot }) {
       </fieldset>
       {error && <p role="alert" className="form-error">{error}</p>}
       <ActionButton type="submit" variant="primary" disabled={busy}>{busy ? 'Recording…' : 'Record payment'}</ActionButton>
-      <p role="status">{notice}</p>
+      {notice && <p className="payment-confirmed" role="status">{notice}</p>}
     </form>
   </section>;
 }

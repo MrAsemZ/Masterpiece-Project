@@ -64,12 +64,11 @@ class LastActiveTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $user = User::factory()->create(['last_active_at' => now()->subHour()]);
         $lastActive = $user->last_active_at;
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
+        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($user, 'web')
+            ->withSession(['admin_impersonator_id' => $admin->getKey()]);
         $auditCount = AuditLog::query()->count();
 
-        $this->postJson('/api/admin/impersonate/'.$user->getKey())->assertOk();
-        $this->getJson('/api/user')->assertOk()->assertJsonPath('user.id', $user->getKey());
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('user.id', 0);
         $this->deleteJson('/api/admin/impersonate')->assertOk();
 
         $this->assertEquals($lastActive, $user->fresh()->last_active_at);

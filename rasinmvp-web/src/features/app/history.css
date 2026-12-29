@@ -1,0 +1,124 @@
+.transaction-history {
+  container: history / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.transaction-history .history-filters, .history-range > div {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+.history-filters > label:first-child, .history-filters > label:nth-child(3),
+.history-filters > button, .history-range, .history-range label:first-child, .history-range button {
+  grid-column: 1 / -1;
+}
+.transaction-history .history-filters label { font-size: 14px; font-weight: 600; min-width: 0; }
+.transaction-history .history-filters :is(select,input,button) { min-height: 44px; font-size: 16px; }
+.transaction-history .history-filters :is(select,input) { padding-inline: 8px; font-weight: 400; }
+.transaction-history .history-filters button { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.transaction-history .history-filters button:hover { background: var(--primary-hover); }
+.history-range summary {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 44px;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+.history-range summary::-webkit-details-marker { display: none; }
+.history-range[open] summary svg:last-child { transform: rotate(180deg); }
+.history-range > div { padding-block: 8px; }
+.transaction-history .history-active {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 10px;
+  border-block: 1px solid var(--ledger-rule);
+  margin-block: -12px;
+}
+.transaction-history .history-active button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 10px;
+  background: var(--tint-blue);
+  border-color: var(--viz-blue);
+  font-size: 13px;
+}
+.history-active button svg { flex-shrink: 0; }
+.history-active button:hover { text-decoration: line-through; }
+.history-active a, .transaction-history .ir-empty a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; }
+.history-active a { margin-inline: 8px; }
+.transaction-history .history-count { margin: 0 0 -12px; font-size: 14px; font-weight: 600; }
+.transaction-history .ir-empty h2 { font: 600 24px/1.2 var(--display); }
+.transaction-history .ir-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  font-weight: 600;
+  accent-color: var(--primary);
+  border-radius: 4px;
+  white-space: normal;
+}
+.transaction-history .ir-status svg { flex-shrink: 0; }
+.transaction-history .ir-table-wrap { overflow-x: auto; }
+.transaction-history .ir-table .ir-money { white-space: normal; font-weight: 600; }
+.transaction-history .ir-table .button { max-width: 100%; height: auto; min-height: 44px; white-space: normal; padding: 6px 8px; font-size: 13px; }
+.transaction-history .ir-pagination button { min-height: 44px; }
+.transaction-history .ir-table tbody tr:hover { background: var(--green-tint); }
+@container history (max-width: 335px) {
+  .history-filters > label, .history-range label { grid-column: 1 / -1; }
+}
+@container history (min-width: 336px) and (max-width: 549px) {
+  .transaction-history .history-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .history-filters > label:first-child { grid-column: 1 / 4; }
+  .history-filters > label:nth-child(4), .history-filters > label:nth-child(5) { grid-column: span 2; }
+  .history-filters > button { grid-column: 4 / -1; }
+}
+@container history (min-width: 550px) {
+  .transaction-history .history-filters { grid-template-columns: 1.15fr 1fr 1fr; }
+  .history-filters > label:first-child { grid-column: 1 / 3; }
+  .history-filters > button { grid-column: 3 / 4; }
+  .history-filters > label:nth-child(3) { grid-column: auto; }
+  .history-range > div { grid-template-columns: minmax(0, 1fr) minmax(150px, auto) minmax(150px, auto); }
+  .history-range label:first-child { grid-column: auto; }
+}
+@container history (min-width: 810px) {
+  .transaction-history .history-filters { grid-template-columns: minmax(0, 1fr) auto 160px 150px 150px; }
+  .history-filters > label:first-child, .history-filters > button, .history-range button { grid-column: auto; }
+  .history-range > div { grid-template-columns: minmax(0, 1fr) 160px 160px auto; }
+  .transaction-history .history-filters :is(select,input,button) { font-size: 14px; }
+  .history-active a { margin-left: auto; }
+}
+@media (min-width: 641px) {
+  .transaction-history .ir-table { min-width: 700px; }
+  .transaction-history .ir-table :is(th,td) { padding-inline: clamp(8px, 1.2cqi, 16px); }
+  .transaction-history .ir-table .button { width: 140px; }
+  .transaction-history .ir-table td:first-child { white-space: nowrap; }
+  .transaction-history .ir-table td:nth-child(2) { min-width: 118px; }
+  .transaction-history .ir-table td:nth-child(3) { min-width: 96px; }
+  .transaction-history .ir-table td:nth-child(4) { min-width: 108px; }
+  .transaction-history .ir-table td.ir-money { min-width: 110px; }
+}
+@media (max-width: 640px) {
+  .transaction-history .ir-table td .ir-status { width: fit-content; }
+  .transaction-history .ir-table tr + tr { border-top: 1px solid var(--ledger-rule); }
+}
+.history-suggestion { margin-block-start: 4px; font-size: .875rem; }
+.history-suggestion summary { padding-block: 4px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.history-suggestion span { display: block; max-width: 36ch; white-space: normal; }
+.history-category { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.history-posted { margin-block-start: 6px; font-size: .875rem; }
+.history-posted small { display: block; color: var(--muted); }
+.history-posted a { display: inline-block; padding-block: 3px; text-decoration: underline; text-underline-offset: 3px; }
+.ir-pagination button[aria-disabled=true] { opacity: .65; cursor: default; }
+.history-rule-action [role="status"]:not(:empty) { margin-block-start: 8px; }

@@ -98,13 +98,14 @@ class BatchOperationsTest extends TestCase
         $this->mock(ApprovalPosting::class)->shouldReceive('post')->times(20);
         $review = app(CustomerReview::class);
         $review->changeCategory($this->customer, $ids[0], $override->id);
+        $expected = $this->bulkRequest($ids)['expected'];
         $reads = [];
         DB::listen(function ($query) use (&$reads) {
             if (str_starts_with(strtolower($query->sql), 'select')) {
                 $reads[] = strtolower($query->sql);
             }
         });
-        $result = $review->bulkApprove($this->customer, $ids, 80);
+        $result = $review->bulkApprove($this->customer, $ids, 80, $expected);
 
         $this->assertSame($ids, $result['approved_transaction_ids']);
         $this->assertSame([], $result['skipped_transaction_ids']);

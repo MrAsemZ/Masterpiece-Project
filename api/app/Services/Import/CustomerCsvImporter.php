@@ -25,6 +25,7 @@ class CustomerCsvImporter
         unset($rows);
 
         return DB::transaction(function () use ($customer, $accountId, $file, $indexed, $issues): ImportBatch {
+            $customer = User::query()->lockForUpdate()->findOrFail($customer->id);
             $account = $customer->accounts()->importable()->lockForUpdate()->findOrFail($accountId);
             $existing = [];
 
@@ -47,7 +48,7 @@ class CustomerCsvImporter
                 'total_rows' => count($new) + count($issues),
                 'imported_rows' => count($new),
                 'skipped_rows' => count($issues),
-                'errors' => $issues,
+                'errors' => $issues ?: null,
             ]);
 
             $merchantCategories = $new === [] ? collect() : $this->merchantRules->categoriesFor($customer);

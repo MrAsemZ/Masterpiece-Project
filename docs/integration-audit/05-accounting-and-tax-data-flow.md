@@ -1,0 +1,41 @@
+# Accounting and tax data flow
+
+Owner-protected review. These are observations about the implementation and proposed test oracles. This audit makes no change to accounting or tax policy and provides no independent tax-law certification.
+
+## From a statement to a report
+
+1. **CSV** — [ImportController.php:17-32](../../api/app/Http/Controllers/Api/ImportController.php#L17) performs the import within the request and returns 202 with a batch. [CustomerCsvImporter.php:20-74](../../api/app/Services/Import/CustomerCsvImporter.php#L20) scopes a manual account and indexes repeated date, description and signed cents by occurrence. Two identical rows in one file can coexist. The same file should replay as duplicates. Subsets of overlapping statements can be ambiguous. [CsvChunkWriter.php:23-64](../../api/app/Services/Import/CsvChunkWriter.php#L23) records bulk creations and queues eligible suggestions after commit.
+2. **Bank** — [PlaidSync.php:115-219](../../api/app/Services/Banking/PlaidSync.php#L115) maps supported depository and credit accounts, skips pending or non-USD inputs and reverses the provider amount sign into signed cents. Inspect rounding at provider boundaries. Identity is connection plus provider transaction ID. [Account.php:23-30](../../api/app/Models/Account.php#L23) separates manual and connected import targets. A new Item or overlapping CSV under a different account can represent the same real spend twice. No cross-source match proof was found.
+3. **Suggestion** — [TransactionSuggestion.php:22-71](../../api/app/Services/Categorization/TransactionSuggestion.php#L22) checks normalized merchant rules first, then keyword categories. Unmatched eligible results may be sent to a model after commit. Merchant matches score 100. Keyword matches score 90. [KeywordCategorizer.php](../../api/app/Services/Categorization/KeywordCategorizer.php#L53) assigns zero to unmatched and explicit manual-review results. Only the former qualifies for model fallback. [ConfidenceBand.php:1](../../api/app/Services/Review/ConfidenceBand.php#L1) defines high from 80, medium from 50 and low below 50. Confidence is a sorting and selection aid.
+4. **Review** — [ReviewQueueController.php:36-71](../../api/app/Http/Controllers/Api/ReviewQueueController.php#L36) accepts a category for single approval, a suggestion ID for rejection, or up to 100 transaction IDs with a threshold of 80–100 for bulk. [CustomerReview.php:58-112](../../api/app/Services/Review/CustomerReview.php#L58) locks rows, checks tenant, pending status, non-removal, suggestion, threshold and active category. A saved category takes precedence. Unsupported classifications can be skipped under a savepoint. Rejecting a suggestion leaves the transaction for review. No automatic journal posting at a confidence threshold was located.
+5. **Posting** — [CustomerReview.php:125-154](../../api/app/Services/Review/CustomerReview.php#L125) changes the transaction and suggestion inside the caller’s transaction and invokes the bound posting service. [JournalPostingService.php:18-65](../../api/app/Services/Accounting/JournalPostingService.php#L18) checks ownership, historical approvals and existing entries. It creates one entry with two opposite lines, then verifies integrity. [LedgerAccountResolver.php:15-78](../../api/app/Services/Accounting/LedgerAccountResolver.php#L15) checks active sources and a unique counter-account. Zero, unsupported transfers, refunds and certain exclusions need separate treatment.
+6. **Reporting** — [VerifiedLedgerReader.php:15-40](../../api/app/Services/Accounting/VerifiedLedgerReader.php#L15) and [LedgerIntegrityService.php:36-67](../../api/app/Services/Accounting/LedgerIntegrityService.php#L36) verify the approved source and lines before [LedgerReportService.php:17-54](../../api/app/Services/Accounting/LedgerReportService.php#L17) builds book views. A changed or removed approved bank row can trigger a 409. Preserving the journal is appropriate. Customers need enough information to identify and resolve the exception.
+7. **Tax** — [FinancialReportRequest.php:10-25](../../api/app/Http/Requests/Api/FinancialReportRequest.php#L10) selects the explicit single_business_2026 scenario with year 2026. [TaxController.php:14-28](../../api/app/Http/Controllers/Api/TaxController.php#L14) otherwise uses the placeholder and may return a null estimate. [FederalTaxEstimator.php:22-94](../../api/app/Services/Tax/FederalTaxEstimator.php#L22) checks the report period, blocks unresolved review rows in scope, reads verified books and credits qualifying recorded payments by tax year and payment date. A recorded payment does not transfer money.
+
+## Critical distinctions
+
+- Full book expense and tax deduction differ. [CategoryController.php:24-47](../../api/app/Http/Controllers/Api/CategoryController.php#L24) creates unreviewed custom categories. [CustomCategoryCreator.php:28-44](../../api/app/Services/CustomCategoryCreator.php#L28) sets unreviewed, AI-created or excluded deductions to zero. [DeductibleExpensePolicy.php:11-34](../../api/app/Services/Tax/DeductibleExpensePolicy.php#L11) checks review state, the special vehicle case and a meal cap. These are source rules for this preview. Gemini currently selects system categories.
+- A successful approval should refresh review counts, transaction status, dashboard, chart of accounts and eligible preview. The database transaction protects the write. It cannot establish that the browser still displays the same amount and category.
+- [ReviewPage.jsx:15-35](../../rasinmvp-web/src/features/app/ReviewPage.jsx#L15) limits candidate selection, but the API receives no expected version of the displayed values. A saved edit or feed correction between opening a dialog and submitting may change what is posted. The [UI](../../rasinmvp-web/src/features/app/ReviewPage.jsx#L109) invalidates a confirmation when it detects changed data, but a change the browser has not received can still be relevant. Reproduce before deciding the fix. A conflict or explicit skip followed by fresh confirmation is preferable to a silent substitution.
+- A changed approved bank record sets needs_attention and preserves original facts in [PlaidSync.php:164-178](../../api/app/Services/Banking/PlaidSync.php#L164). [TransactionResource.php:12-14](../../api/app/Http/Resources/Api/TransactionResource.php#L12) omits this state. An aggregate connection warning alone cannot guide a customer through a correction. Never rewrite journal history automatically.
+
+## Proposed reconciliation checks
+
+| Synthetic input | Expected invariant | Compare in the same test |
+|---|---|---|
+| Two identical purchases and exact replay | Two pending rows then no new rows | Batch counts, fingerprints, audit subjects and zero journals |
+| Approved bank expense of −10,000 cents | Expense debit 10,000 and bank credit 10,000 | One entry, two lines, net profit delta −10,000 before deductions |
+| Approved client deposit | Asset debit equals income credit | Report period and signed chart series |
+| Card purchase | Expense debit equals liability credit | Correct source account and card balance |
+| 100% rule match with no click | Still pending | No entry, unchanged book totals |
+| Stale category, amount change or removed source | No unconfirmed posting | Re-read or skip, no new lines |
+| Mixed bulk with a foreign ID | Reject foreign selection atomically | No tenant leakage, no partial write |
+| Unreviewed expense then valid confirmation | Book expense unchanged, deduction changes only under supported policy | Default versus explicit preview, payment date boundaries |
+| Unsupported scenario or damaged ledger | Clear blocked state | No plausible zero or stale total presented as current |
+
+Run these only with owner-approved isolation and synthetic records. [AccountingTest.php:1](../../api/tests/Feature/AccountingTest.php#L1), [FederalTaxPreviewTest.php:1](../../api/tests/Feature/FederalTaxPreviewTest.php#L1) and [FederalTaxCalculator2026Test.php:1](../../api/tests/Unit/FederalTaxCalculator2026Test.php#L1) are starting points. All rows remain UNVERIFIED in this run.
+
+---
+
+[Summary](00-executive-summary.md) · [Next · authentication and permissions](06-authentication-and-permissions.md) · [Evidence](14-evidence-index.md)
+

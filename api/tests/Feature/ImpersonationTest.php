@@ -11,91 +11,62 @@ class ImpersonationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_impersonation_start_stop_and_blocked_writes_create_no_audit_rows(): void
+    public function test_admin_cannot_start_impersonation_for_any_target(): void
     {
         [$admin, $user] = $this->createAdminAndUser();
         $this->withHeader('Origin', 'http://localhost:5173');
         $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
-
-        $auditCountBeforeStart = AuditLog::query()->count();
-        $this->postJson('/api/admin/impersonate/'.$user->getKey())
-            ->assertOk()
-            ->assertJsonPath('user.status', 'active');
-        $this->assertSame($auditCountBeforeStart, AuditLog::query()->count());
-
-        $auditCountBeforeBootstrap = AuditLog::query()->count();
-        $this->getJson('/api/user')
-            ->assertOk()
-            ->assertJsonPath('user.id', $user->getKey())
-            ->assertJsonPath('impersonating.read_only', true)
-            ->assertJsonPath('impersonating.admin.id', $admin->getKey());
-        $this->assertSame($auditCountBeforeBootstrap, AuditLog::query()->count());
-        $this->getJson('/sanctum/csrf-cookie');
-        $this->assertSame($auditCountBeforeBootstrap, AuditLog::query()->count());
-
-        $auditCountBeforeBlockedWrite = AuditLog::query()->count();
-        $this->postJson('/api/admin/impersonate/'.$user->getKey())->assertForbidden();
-        $this->assertSame($auditCountBeforeBlockedWrite, AuditLog::query()->count());
-
-        $auditCountBeforeRead = AuditLog::query()->count();
-        $this->getJson('/api/admin/users')->assertForbidden();
-        $this->assertSame($auditCountBeforeRead, AuditLog::query()->count());
-
-        $auditCountBeforeStop = AuditLog::query()->count();
-        $this->deleteJson('/api/admin/impersonate')
-            ->assertOk()
-            ->assertJsonPath('user.status', 'active');
-        $this->assertSame($auditCountBeforeStop, AuditLog::query()->count());
-        $this->getJson('/api/user')->assertJsonPath('user.id', $admin->getKey());
-
-        $this->assertSame(0, AuditLog::query()->where('action', 'like', 'impersonation.%')->count());
+        $before = AuditLog::count();
+        foreach ([$user->getKey(), $admin->getKey(), PHP_INT_MAX] as $target) {
+            $this->postJson('/api/admin/impersonate/'.$target)->assertForbidden()
+                ->assertExactJson(['message' => 'Customer impersonation is paused.'])
+                ->assertSessionMissing('admin_impersonator_id');
+        }
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('user.id', $admin->getKey())->assertJsonPath('impersonating', null);
+        $this->assertSame($before, AuditLog::count());
     }
 
-    public function test_logout_during_impersonation_restores_admin_instead_of_logging_out(): void
+    public function test_legacy_session_exposes_only_a_preview_marker_and_can_return_to_admin(): void
     {
         [$admin, $user] = $this->createAdminAndUser();
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
-        $this->postJson('/api/admin/impersonate/'.$user->getKey())->assertOk();
-        $auditCountBeforeLogout = AuditLog::query()->count();
+        $this->withLegacySession($admin, $user);
+        $before = AuditLog::count();
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('impersonating.read_only', true)
+            ->assertJsonPath('user.id', 0)->assertJsonPath('user.email', '')
+            ->assertJsonPath('user.business_name', '')->assertJsonMissing(['name' => $user->name]);
+        foreach (['dashboard', 'chart-of-accounts', 'accounts', 'transactions', 'tax-estimate', 'review-queue', 'billing', 'admin/users'] as $path) {
+            $this->getJson('/api/'.$path)->assertForbidden()->assertExactJson(['message' => 'Customer impersonation is paused.']);
+        }
+        $this->postJson('/api/categories', ['name' => 'Blocked', 'kind' => 'expense'])->assertForbidden();
+        $this->getJson('/sanctum/csrf-cookie')->assertNoContent();
+        $this->deleteJson('/api/admin/impersonate')->assertOk()->assertJsonPath('user.id', $admin->getKey());
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('user.id', $admin->getKey())->assertJsonPath('impersonating', null);
+        $this->assertSame($before, AuditLog::count());
+    }
 
+    public function test_logout_during_a_legacy_session_restores_the_admin(): void
+    {
+        [$admin, $user] = $this->createAdminAndUser();
+        $this->withLegacySession($admin, $user);
+        $before = AuditLog::count();
         $this->postJson('/logout')->assertNoContent();
-
-        $this->assertSame($auditCountBeforeLogout, AuditLog::query()->count());
         $this->getJson('/api/user')->assertOk()->assertJsonPath('user.id', $admin->getKey());
-        $this->assertSame(0, AuditLog::query()->where('action', 'like', 'impersonation.%')->count());
+        $this->assertSame($before, AuditLog::count());
     }
 
-    public function test_admin_accounts_cannot_be_impersonated(): void
-    {
-        [$admin] = $this->createAdminAndUser();
-        $adminTarget = User::factory()->create();
-        $adminTarget->forceFill(['is_admin' => true])->save();
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
-        $auditCountBefore = AuditLog::query()->count();
-
-        $this->postJson('/api/admin/impersonate/'.$adminTarget->getKey())->assertNotFound();
-
-        $this->assertSame($auditCountBefore, AuditLog::query()->count());
-    }
-
-    public function test_closed_customer_cannot_be_impersonated(): void
+    public function test_a_legacy_session_can_exit_when_the_customer_is_closed(): void
     {
         [$admin, $user] = $this->createAdminAndUser();
         $user->forceFill(['anonymized_at' => now()])->save();
-        $this->withHeader('Origin', 'http://localhost:5173');
-        $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
-        $auditCount = AuditLog::query()->count();
+        $this->withLegacySession($admin, $user);
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('user.email', '');
+        $this->deleteJson('/api/admin/impersonate')->assertOk()->assertJsonPath('user.id', $admin->getKey());
+    }
 
-        $this->postJson('/api/admin/impersonate/'.$user->getKey())
-            ->assertForbidden()
-            ->assertJsonPath('message', 'Closed users cannot be impersonated.');
-        $this->getJson('/api/user')
-            ->assertJsonPath('user.id', $admin->getKey())
-            ->assertJsonPath('impersonating', null);
-
-        $this->assertSame($auditCount, AuditLog::query()->count());
+    private function withLegacySession(User $admin, User $user): void
+    {
+        $this->withHeader('Origin', 'http://localhost:5173')->actingAs($user, 'web')
+            ->withSession(['admin_impersonator_id' => $admin->getKey()]);
     }
 
     /** @return array{User, User} */

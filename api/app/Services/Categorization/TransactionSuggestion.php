@@ -4,8 +4,12 @@ namespace App\Services\Categorization;
 
 use App\Jobs\SuggestWithGemini;
 use App\Models\Transaction;
+use App\Models\User;
+use App\Services\Review\PurchaseAutoApproval;
+use App\Services\Review\ReviewRevision;
 use App\Services\Gemini\GeminiClient;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -17,9 +21,10 @@ class TransactionSuggestion
         private Categorizer $categorizer,
         private MerchantRules $rules,
         private GeminiClient $gemini,
+        private PurchaseAutoApproval $automation,
     ) {}
 
-    public function attributes(Transaction $transaction, Collection $merchantCategories): array
+    public function attributes(Transaction $transaction, Collection $merchantCategories, bool $newPurchase = false): array
     {
         $match = $this->rules->normalize($transaction->merchant ?? $transaction->description);
         $categoryId = $merchantCategories->get($match);
@@ -35,8 +40,13 @@ class TransactionSuggestion
         }
 
         $result = $this->categorizer->suggest($transaction->description, $transaction->merchant, $transaction->amount_cents);
-        if ($this->needsModel($result) && $transaction->plaid_connection_id !== null) {
-            $this->queueUnmatched([$transaction->id], (int) $transaction->user_id);
+        $bankInput = $transaction->plaid_connection_id !== null ? ReviewRevision::bankInput($transaction) : null;
+        $keywordCategory = $result['suggested_category_id'];
+        if ($newPurchase && $result['ai_model'] === 'keyword-rules' && $keywordCategory !== null
+            && $this->modelQueueEnabled() && $this->automation->wantsAiConfirmation($transaction, (int) $keywordCategory)) {
+            $this->queueUnmatched([$transaction->id], (int) $transaction->user_id, $bankInput, true, (int) $keywordCategory);
+        } elseif ($this->needsModel($result) && $bankInput !== null && $transaction->category_id === null) {
+            $this->queueUnmatched([$transaction->id], (int) $transaction->user_id, $bankInput, $newPurchase);
         }
 
         return $result;
@@ -55,19 +65,47 @@ class TransactionSuggestion
             && in_array($driver, ['database', 'redis', 'sqs', 'beanstalkd'], true);
     }
 
+    public function retry(User $user, int $id, string $revision): void
+    {
+        $transaction = $user->transactions()->with('pendingSuggestion')->findOrFail($id);
+        abort_unless($this->modelQueueEnabled(), 503, 'AI suggestions are unavailable.');
+        abort_unless(SuggestionProgress::eligible($transaction)
+            && hash_equals(ReviewRevision::for($transaction), $revision), 409, 'This purchase changed. Refresh the review queue.');
+        abort_if($this->gemini->sensitive($transaction->description)
+            || $this->gemini->sensitive($transaction->merchant ?? ''), 422, 'Choose a category manually for this purchase.');
+
+        $key = SuggestionProgress::key($user->id, $id);
+        $lock = Cache::lock($key.':dispatch', 15);
+        abort_unless($lock->get(), 409, 'A suggestion was already requested.');
+        try {
+            abort_if(SuggestionProgress::busy(SuggestionProgress::cachedState(Cache::get($key))), 409, 'A suggestion is already in progress.');
+            Cache::put($key, ['state' => 'queued', 'since' => now()->timestamp], 600);
+            try {
+                Queue::pushOn('gemini', new SuggestWithGemini($id, $user->id, $revision));
+            } catch (Throwable) {
+                SuggestionProgress::record($user->id, [$id], 'unavailable');
+                abort(503, 'The suggestion queue is unavailable. Please try again later.');
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+
     // Plaid calls per change and CSV passes a chunk of unmatched IDs.
     // The import can commit and open for review before any network call.
-    public function queueUnmatched(array $transactionIds, int $userId): void
+    public function queueUnmatched(array $transactionIds, int $userId, ?string $bankInput = null, bool $newPurchase = false, ?int $keywordCategory = null): void
     {
         if (! $transactionIds || ! $this->modelQueueEnabled()) {
             return;
         }
 
-        DB::afterCommit(static function () use ($transactionIds, $userId): void {
+        DB::afterCommit(static function () use ($transactionIds, $userId, $bankInput, $newPurchase, $keywordCategory): void {
             try {
-                $jobs = array_map(fn (int $id) => new SuggestWithGemini($id, $userId), $transactionIds);
+                $jobs = array_map(fn (int $id) => new SuggestWithGemini($id, $userId, bankInput: $bankInput, newPurchase: $newPurchase, keywordCategory: $keywordCategory), $transactionIds);
+                SuggestionProgress::record($userId, $transactionIds, 'queued');
                 Queue::bulk($jobs, '', 'gemini');
             } catch (Throwable) {
+                SuggestionProgress::record($userId, $transactionIds, 'unavailable');
                 Log::warning('Gemini queue unavailable. Unmatched transactions remain open for manual review.');
             }
         });

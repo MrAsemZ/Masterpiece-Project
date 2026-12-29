@@ -3,10 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Check, ChevronDown, Clock3, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { bankConnectionLabel } from './bankConnectionLabel';
+import { categoryAccountLabel } from './accountPaths';
 import MerchantRuleButton from './MerchantRuleButton';
 import { CustomerState, SampleNotice } from './shared';
 import { pollSuggestions, suggestionLabel, suggestionOriginLabel } from './suggestions';
 import { money, useAppData, usePagedData } from './data';
+import { useAccountPaths } from './useAccountPaths';
 import './import-review.css';
 import './history.css';
 
@@ -15,17 +17,19 @@ const filterLabels = {
   category_id: 'Category', from: 'From', to: 'To',
 };
 
-function AppliedFilters({ params, update, categories, connections }) {
+function AppliedFilters({ params, update, categories, connections, pathFor }) {
   function filterValue(key, value) {
     if (key === 'category_id') {
       if (value === 'uncategorized') return 'Uncategorized';
-      return categories?.data.find(item => String(item.id) === value)?.name ?? '#' + value;
+      const category = categories?.data.find(item => String(item.id) === value);
+      return category ? categoryAccountLabel(category, pathFor) : '#' + value;
     }
     if (key === 'status') return value === 'approved' ? 'Approved' : value === 'pending' ? 'Pending review' : value;
     if (key === 'bank_connection_id' || key === 'bank_attention') {
       return bankConnectionLabel(connections?.data.find(item => String(item.id) === value));
     }
-    if (key === 'ledger_account_id' || key === 'account_id' || key === 'import_batch_id') return '#' + value;
+    if (key === 'ledger_account_id' || key === 'account_id') return pathFor(Number(value)) ?? '#' + value;
+    if (key === 'import_batch_id') return '#' + value;
     return value;
   }
 
@@ -42,7 +46,7 @@ function AppliedFilters({ params, update, categories, connections }) {
   </div>;
 }
 
-function Filters({ params, update }) {
+function Filters({ params, update, pathFor }) {
   const categories = useAppData('categories');
   const connections = useAppData('bankConnections', undefined, {
     enabled: params.has('bank_connection_id') || params.has('bank_attention'),
@@ -95,7 +99,7 @@ function Filters({ params, update }) {
           <label>Category
             <select name="category_id" value={fields.category_id} onChange={change} disabled={!categories.data}>
               <option value="">All categories</option><option value="uncategorized">Uncategorized</option>
-              {categories.data?.data.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {categories.data?.data.map(item => <option key={item.id} value={item.id}>{categoryAccountLabel(item, pathFor)}</option>)}
             </select>
           </label>
           <label>From<input type="date" name="from" value={fields.from} onChange={change} /></label>
@@ -106,13 +110,26 @@ function Filters({ params, update }) {
       </details>
     </form>
     {Object.keys(filterLabels).some(key => params.has(key)) &&
-      <AppliedFilters params={params} update={update} categories={categories.data} connections={connections.data} />}
+      <AppliedFilters params={params} update={update} categories={categories.data} connections={connections.data} pathFor={pathFor} />}
   </>;
+}
+
+function PostedAccount({ transaction, accounts, activeAccount }) {
+  const id = transaction.posted_account_id;
+  const path = accounts.pathFor(id);
+
+  return <div className="history-posted">
+    <small>Posted to</small>
+    {path ? (String(id) === activeAccount ? <span>{path}</span>
+      : <Link to={`/app/transactions?ledger_account_id=${id}`}>{path}</Link>)
+      : <span>{id && accounts.loading ? 'Loading account…' : 'Account unavailable'}</span>}
+  </div>;
 }
 
 export default function TransactionsPage() {
   const [params, setParams] = useSearchParams();
   const results = useRef(null);
+  const accounts = useAccountPaths();
   const bankHistory = params.has('bank_connection_id');
   const result = usePagedData('transactions', Object.fromEntries(params), {
     refetchInterval: pollSuggestions,
@@ -148,7 +165,8 @@ export default function TransactionsPage() {
     {params.has('ledger_account_id') && <Link to="/app/accounts">Back to Chart of Accounts</Link>}
     {inspecting && <p>These approvals have no journal entry. Use the transaction numbers when asking for help. Do not import them again.</p>}
     <SampleNotice endpoint="transactions"/>
-    <Filters params={params} update={update} />
+    <Filters params={params} update={update} pathFor={accounts.pathFor} />
+    {accounts.error && <Button type="button" onClick={() => void accounts.reload()}>Retry account names</Button>}
     <CustomerState loading={result.loading} error={result.error} retry={retry} />
     {page && <p role="status" className="history-count">{page.total} {page.total === 1 ? 'transaction' : 'transactions'}
       {changing ? ' · Loading page ' + requested + '…' : result.error ? ' · Showing previous results' : ''}</p>}
@@ -163,12 +181,15 @@ export default function TransactionsPage() {
         <tr key={item.id}>
           <td data-label="Date">{item.transacted_at}{inspecting && <small className="ir-block">Transaction #{item.id}</small>}</td>
           <td data-label="Description"><strong>{item.merchant || item.description}</strong>{item.merchant && item.merchant !== item.description && <span className="ir-muted ir-block">{item.description}</span>}</td>
-          <td data-label="Category">{item.category?.name ?? (item.status === 'approved' ? 'Uncategorized' : item.suggestion?.category ? 'Awaiting approval' : suggestionLabel(item.suggestion_state))}
+          <td data-label="Category"><div className="history-category">
+            {item.category?.name ?? (item.status === 'approved' ? 'Uncategorized' : item.suggestion?.category ? 'Awaiting approval' : suggestionLabel(item.suggestion_state))}
+            {item.status === 'approved' && <PostedAccount transaction={item} accounts={accounts} activeAccount={params.get('ledger_account_id')} />}
             {item.status === 'pending' && item.suggestion?.category && <details className="history-suggestion">
               <summary>{suggestionOriginLabel(item.suggestion)} · {item.suggestion.category.name} · {item.suggestion.confidence}%</summary>
               <span>{item.suggestion.reason}</span>
             </details>}
-            {item.possible_overlap && <small className="ir-block">Possible duplicate · review individually</small>}</td>
+            {item.possible_overlap && <small className="ir-block">Possible duplicate · review individually</small>}
+          </div></td>
           <td data-label="Status">{item.removed && <strong className="ir-block">Removed by bank</strong>}{item.needs_attention && <strong className="ir-block">Bank change · needs review</strong>}<span className={`ir-status ${item.status}`}>{item.status === 'approved' ? <><Check size={14} aria-hidden="true"/> {item.auto_approval ? 'Approved by rule' : 'Approved'}</> : <><Clock3 size={14} aria-hidden="true"/> Pending review</>}</span>
             {item.auto_approval && <small className="ir-block">{['meals', 'ai_category'].includes(item.auto_approval.kind) ? 'AI confidence rule' : 'Exact-match rule'}</small>}</td>
           <td data-label="Rule">{inspecting ? 'Read-only' : <MerchantRuleButton transaction={item} disabled={changing || !!result.error} />}</td>

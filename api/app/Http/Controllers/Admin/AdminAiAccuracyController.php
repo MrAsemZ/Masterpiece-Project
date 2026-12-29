@@ -14,6 +14,13 @@ class AdminAiAccuracyController extends Controller
     {
         $approved = $accuracy->approvedSuggestions();
 
+        $sources = $approved->groupBy(fn (Suggestion $item) => match (true) {
+            $item->suggested_category_id === null => 'No proposal',
+            $item->ai_model === 'merchant-rules' => 'Merchant rules',
+            $item->ai_model === 'keyword-rules' => 'Keyword rules',
+            default => 'Other models',
+        })->map(fn (Collection $items) => $accuracy->summarize($items));
+
         $overall = $accuracy->summarize($approved);
         $byModel = $approved->groupBy(fn (Suggestion $suggestion) => $suggestion->ai_model ?: 'unknown')
             ->map(fn (Collection $items) => $accuracy->summarize($items));
@@ -26,6 +33,7 @@ class AdminAiAccuracyController extends Controller
         ];
 
         return response()->json([
+            'by_source' => $sources,
             'overall' => $overall,
             'by_ai_model' => $byModel,
             'by_confidence_bucket' => collect($buckets)->map(fn (Collection $items) => $accuracy->summarize($items)),

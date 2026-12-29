@@ -1,3 +1,4 @@
+import { Users, CreditCard, UserX, Rows3, ListChecks, FileClock, ChartColumn, UserPlus, CheckCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card, CopyButton, ErrorPanel, LoadingTable, PageTitle, SampleData, Skeleton, StatePanel, StatusBadge } from '../../components/ui';
 import { useOverview, useOverviewSupplement } from './hooks';
@@ -29,15 +30,16 @@ function TrendLine({ trend }) {
 
 /**
  * @typedef {Object} MetricProps
+ * @property {import("react").ElementType} icon
  * @property {string} label
  * @property {string} value
  * @property {string} [detail]
  * @property {boolean} [sample]
  * @property {{label: string, values: number[]}} [trend]
  */
-function Metric({ label, value, detail, sample = false, trend }) {
+function Metric({ icon: Icon, label, value, detail, sample = false, trend }) {
   return <Card className="overview-metric">
-    <span className="overview-metric-label">{label}</span>
+    <span className="overview-metric-label"><Icon size={17} aria-hidden="true"/>{label}</span>
     <div className="overview-metric-value">
       <strong className="ledger-total">{value}</strong>
       {sample && <SampleData />}
@@ -68,6 +70,8 @@ export function OverviewPage() {
   }
 
   const data = overview.data;
+  const importIssues = data.recent_import_errors.filter(item =>
+    item.status === 'failed' || (Array.isArray(item.errors) ? item.errors.length > 0 : Boolean(item.errors)));
   const metrics = extra.data;
   const sample = endpointUsesMock('overviewSupplement');
 
@@ -75,12 +79,12 @@ export function OverviewPage() {
     <PageTitle title="Overview" description="Customers, subscriptions, and review activity" />
     <h2 className="admin-statement-title">Account activity</h2>
     <section className="overview-metric-grid" aria-label="Account and activity totals">
-      <Metric label="Users" value={data.users.toLocaleString()} />
-      <Metric label="Paying users" value={data.paying_users.toLocaleString()} />
-      <Metric label="Suspended users" value={data.suspended_users.toLocaleString()} />
-      <Metric label="Transactions" value={data.transactions.toLocaleString()} />
-      <Metric label="Pending suggestions" value={data.suggestions_pending.toLocaleString()} />
-      <Metric label="Audit events" value={data.audit_events.toLocaleString()} />
+      <Metric icon={Users} label="Users" value={data.users.toLocaleString()} />
+      <Metric icon={CreditCard} label="Paying users" value={data.paying_users.toLocaleString()} />
+      <Metric icon={UserX} label="Suspended users" value={data.suspended_users.toLocaleString()} />
+      <Metric icon={Rows3} label="Transactions" value={data.transactions.toLocaleString()} />
+      <Metric icon={ListChecks} label="Pending suggestions" value={data.suggestions_pending.toLocaleString()} />
+      <Metric icon={FileClock} label="Audit events" value={data.audit_events.toLocaleString()} />
     </section>
     <section className="section-block" aria-labelledby="additional-metrics">
       <div className="section-heading overview-section-heading">
@@ -90,9 +94,9 @@ export function OverviewPage() {
       {extra.isLoading ? <StatePanel kind="loading" title="Loading additional metrics…" />
         : extra.isError ? <ErrorPanel error={extra.error} retry={() => void extra.refetch()} />
         : metrics ? <div className="overview-metric-grid overview-supplement-grid">
-          <Metric label="Monthly recurring revenue" value={currencyFormat.format(metrics.mrr_cents / 100)} trend={metrics.trends?.mrr} sample={sample} />
-          <Metric label="Signups this week" value={metrics.signups_this_week.toLocaleString()} trend={metrics.trends?.signups} sample={sample} />
-          <Metric label="Approved without edits" value={`${metrics.ai_accuracy_percentage}%`} detail={`${metrics.accuracy_approved.toLocaleString()} of ${metrics.accuracy_total.toLocaleString()} approvals`} sample={sample} />
+          <Metric icon={ChartColumn} label="Monthly recurring revenue" value={currencyFormat.format(metrics.mrr_cents / 100)} trend={metrics.trends?.mrr} sample={sample} />
+          <Metric icon={UserPlus} label="Signups this week" value={metrics.signups_this_week.toLocaleString()} trend={metrics.trends?.signups} sample={sample} />
+          <Metric icon={CheckCheck} label="Approved without edits" value={`${metrics.ai_accuracy_percentage}%`} detail={`${metrics.accuracy_approved.toLocaleString()} of ${metrics.accuracy_total.toLocaleString()} approvals`} sample={sample} />
         </div> : <StatePanel title="Waiting for the overview metrics API" />}
     </section>
     <h2 className="admin-statement-title">Operations</h2>
@@ -112,10 +116,10 @@ export function OverviewPage() {
           </li>)}
         </ul> : <StatePanel title="No signups yet" detail="New accounts will appear here." />}
       </Card>
-      <Card className={data.recent_import_errors.length ? "attention-list" : ""}>
-        <div className="card-heading overview-section-heading"><h2>Recent import errors</h2><span className="muted">{data.recent_import_errors.length} logged</span></div>
-        {data.recent_import_errors.length ? <ul className="overview-ledger-rows">
-          {data.recent_import_errors.map(item => <li className="overview-ledger-row" key={item.id}>
+      <Card className={importIssues.length ? "attention-list" : ""}>
+        <div className="card-heading overview-section-heading"><h2>Recent import errors</h2><span className="muted">{importIssues.length} logged</span></div>
+        {importIssues.length ? <ul className="overview-ledger-rows">
+          {importIssues.map(item => <li className="overview-ledger-row" key={item.id}>
             <div>
               <strong className="overview-row-title">{item.original_filename ?? `Import #${item.id}`}</strong>
               <div className="overview-row-meta"><span className="overview-copy">User #{item.user_id}<CopyButton value={item.user_id} label={`user ID ${item.user_id}`} /></span></div>

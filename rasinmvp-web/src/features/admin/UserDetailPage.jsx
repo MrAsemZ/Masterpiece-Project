@@ -1,8 +1,7 @@
-import { Fragment, useCallback, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Fragment, useMemo, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Card, ConfirmDialog, CopyButton, ErrorPanel, LoadingTable, PageTitle, StatePanel, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui';
 import { useToast } from '../../components/ui/useToast';
-import { useAuth } from '../auth/useAuth';
 import { adminApi } from './api';
 import { useAdminUser, useUserActivityData, useUserChatData, useUserOverviewData, useUserSuggestionsData, useUserTaxPaymentsData, useUserTransactionsData } from './hooks';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -167,11 +166,7 @@ export function UserDetailPage() {
   const validTabs = ['overview', 'transactions', 'suggestions', 'tax', 'chat', 'activity'];
   const requestedTab = searchParams.get('tab') ?? 'overview'; const activeTab = validTabs.includes(requestedTab) ? requestedTab : 'overview';
   const transactionPage = activeTab === 'transactions' ? Math.max(1, Number(searchParams.get('page')) || 1) : 1;
-  const query = useAdminUser(id, transactionPage); const { refresh } = useAuth(); const navigate = useNavigate(); const toast = useToast();
-  const viewAs = useCallback(async () => {
-    try { await adminApi.startImpersonation(id); await refresh(); navigate('/app', { replace: true }); }
-    catch { toast({ title: 'Could not start read-only session', tone: 'error' }); }
-  }, [id, refresh, navigate, toast]);
+  const query = useAdminUser(id, transactionPage);
   if (query.isLoading) return <><PageTitle title="User detail" /><LoadingTable rows={5} columns={4} /></>;
   if (query.isError || !query.data) return <><PageTitle title="User detail" /><ErrorPanel error={query.error} retry={() => void query.refetch()} /></>;
   const user = query.data.user;
@@ -189,7 +184,6 @@ export function UserDetailPage() {
     </div>
     <div className="actions">
       <Link className="button button-secondary" to="/admin/users">Back to users</Link>
-      {user.status === 'active' && <ConfirmDialog trigger={<Button variant="primary">View as user</Button>} title={`View as ${user.name}?`} description="Read-only: nothing you do here can change this user's data. You can exit from the banner." confirmText="Start read-only session" onConfirm={viewAs} />}
     </div>
   </header>
   <dl className="user-detail-facts" aria-label="Account facts">

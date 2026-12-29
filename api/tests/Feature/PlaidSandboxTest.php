@@ -99,6 +99,7 @@ class PlaidSandboxTest extends TestCase
             'type' => 'expense', 'name' => $meals->name, 'is_system' => true,
         ]);
         $this->postJson("/api/review-queue/{$transaction->id}/approve", [
+            'revision' => $this->revision($transaction),
             'category_id' => $transaction->pendingSuggestion->suggested_category_id,
         ])->assertOk();
         $entry = $transaction->journalEntries()->sole();
@@ -115,10 +116,81 @@ class PlaidSandboxTest extends TestCase
         $this->getJson('/api/bank-connections')->assertJsonPath('data.0.needs_attention_count', 1);
         $this->getJson('/api/review-queue')->assertJsonPath('counts.pending', 0);
         $this->getJson('/api/transactions')->assertJsonPath('total', 1);
+        $this->getJson('/api/transactions?bank_attention='.$connection->id)->assertJsonPath('data.0.needs_attention', true);
         $removed = $customer->transactions()->where('plaid_transaction_id', 'posted-second')->firstOrFail();
         $this->postJson("/api/review-queue/{$removed->id}/approve", [
+            'revision' => $this->revision($removed),
             'category_id' => $transaction->fresh()->category_id,
         ])->assertConflict();
+    }
+
+    public function test_bank_activity_includes_all_linked_accounts_and_keeps_connection_details_private(): void
+    {
+        $customer = User::factory()->create();
+        $other = User::factory()->create();
+        $connection = $this->connection($customer);
+        $secondConnection = $this->connection($customer);
+        $foreignConnection = $this->connection($other);
+        $accounts = [
+            ['account_id' => 'bank-checking', 'name' => 'Studio Checking', 'type' => 'depository'],
+            ['account_id' => 'bank-card', 'name' => 'Studio Card', 'type' => 'credit'],
+        ];
+        $purchase = [
+            'account_id' => 'bank-checking', 'transaction_id' => 'checking-purchase', 'name' => 'Office supplies',
+            'iso_currency_code' => 'USD', 'amount' => 5.25, 'date' => '2026-11-30', 'pending' => false,
+        ];
+        Http::fake(['sandbox.plaid.com/transactions/sync' => Http::sequence()
+            ->push(['accounts' => $accounts, 'added' => [
+                $purchase, array_replace($purchase, ['account_id' => 'bank-card', 'transaction_id' => 'card-purchase']),
+            ], 'next_cursor' => 'current', 'has_more' => false])
+            ->push(['accounts' => [$accounts[0]], 'added' => [
+                array_replace($purchase, ['transaction_id' => 'other-connection-purchase']),
+            ], 'next_cursor' => 'second', 'has_more' => false])]);
+
+        $sync = app(PlaidSync::class);
+        $sync->run($connection->id);
+        $sync->run($secondConnection->id);
+        $auditCount = AuditLog::count();
+
+        $this->actingAs($customer)->getJson('/api/bank-connections')->assertOk()
+            ->assertJsonPath('data.0.account_names', ['Studio Checking', 'Studio Card'])
+            ->assertJsonMissingPath('data.0.access_token')->assertJsonMissingPath('data.0.item_id');
+        $path = '/api/transactions?bank_connection_id=';
+        $this->getJson($path.$connection->id)->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('total', 2);
+        $this->getJson($path.$secondConnection->id)->assertOk()->assertJsonPath('total', 1);
+        $this->getJson($path.$connection->id.'&status=pending&per_page=1')->assertOk()
+            ->assertJsonPath('total', 2)->assertJsonCount(1, 'data');
+        $this->getJson('/api/transactions?bank_attention='.$connection->id)->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($path.$foreignConnection->id)->assertNotFound();
+        $this->actingAs($other)->getJson($path.$connection->id)->assertNotFound();
+        $this->assertSame($auditCount, AuditLog::count());
+    }
+
+    public function test_repair_keeps_the_same_item_and_disconnect_prevents_late_jobs(): void
+    {
+        $user = User::factory()->create();
+        $connection = PlaidConnection::create([
+            'user_id' => $user->id, 'item_id' => fake()->uuid(), 'access_token' => fake()->uuid(),
+            'status' => 'reconnect_required',
+        ]);
+        Http::fake([
+            'sandbox.plaid.com/link/token/create' => Http::response(['link_token' => fake()->uuid(), 'expiration' => now()->addMinutes(10)->toISOString()]),
+            'sandbox.plaid.com/item/remove' => Http::response(['request_id' => fake()->uuid()]),
+        ]);
+        $path = '/api/bank-connections/'.$connection->id;
+        $this->actingAs(User::factory()->create())->postJson($path.'/repair')->assertNotFound();
+        $this->postJson($path.'/disconnect')->assertNotFound();
+        Http::assertNothingSent();
+        $this->actingAs($user)->postJson($path.'/repair')->assertOk()->assertJsonMissingPath('access_token');
+        Http::assertSent(fn ($request) => $request['access_token'] === $connection->access_token && ! isset($request['products']));
+        $this->postJson($path.'/disconnect')->assertOk()->assertJsonPath('connection.status', 'disconnected');
+        $this->postJson($path.'/disconnect')->assertOk();
+        $this->postJson($path.'/sync')->assertConflict();
+        $this->assertSame('', $connection->fresh()->access_token);
+        app(PlaidSync::class)->run($connection->id);
+        Http::assertSentCount(2);
+        $this->assertSame(1, AuditLog::where('action', 'bank.disconnected')->count());
+        $this->assertDatabaseCount('plaid_connections', 1);
     }
 
     public function test_webhook_requires_a_current_signature_over_the_exact_body(): void

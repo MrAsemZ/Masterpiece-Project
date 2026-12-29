@@ -25,7 +25,7 @@ class PlaidWebhookController extends Controller
         if (($event['webhook_type'] ?? null) === 'TRANSACTIONS' && ($event['webhook_code'] ?? null) === 'SYNC_UPDATES_AVAILABLE') {
             $item = $event['item_id'] ?? null;
             if (is_string($item) && strlen($item) <= 255) {
-                $id = PlaidConnection::query()->where('item_id', $item)->value('id');
+                $id = PlaidConnection::query()->where('item_id', $item)->where('status', '!=', 'disconnected')->value('id');
                 if ($id !== null) {
                     SyncPlaidConnection::dispatch($id);
                 }

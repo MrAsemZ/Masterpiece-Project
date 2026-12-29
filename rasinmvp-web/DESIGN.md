@@ -4,7 +4,7 @@
 
 The customer shell uses the same ledger palette, ruled surfaces, tabular money and double-underlined totals. Review Queue is the primary working screen: transaction, suggestion/confidence, then explicit category and approval controls. Keep actions as text buttons. On phones, put the purchase first and open the pending list in a dialog. Keep Chart of Accounts in the main navigation. Group Profile, Help and Log out separately.
 
-Keep Appearance beside the profile avatar in the workspace header. Give the current page a visible selection and the current-page accessibility state in both menus. In Chart of Accounts, nest accounts within their type and show expandable branches with the search match’s ancestors. The amount beside each account shows its own posted balance.
+Keep Appearance beside the profile avatar in the workspace header. Give the current page a visible selection and the current-page accessibility state in both menus. In Chart of Accounts, use the full-width tree as the main view. Draw branch guides, show the path on nested rows, and expand search matches without changing the normal disclosure state. Label each account’s own balance separately from the type total. Keep Add subaccount and Move account in the row actions.
 
 Label fixtures as Sample data at each endpoint-backed section. Display API cents as dollars; do not derive monetary totals or tax. Empty dashboards guide customers through connecting a bank or uploading a CSV, reviewing transactions, and viewing an estimate. In impersonation, keep navigation available and disable customer action buttons with the shared read-only reason; Exit remains available in the banner. Customer dialogs use Radix for Escape and focus return. New customer styles are scoped to their screen or shell.
 
@@ -47,7 +47,7 @@ Use 150–200ms transitions for state changes. Honor reduced motion with static 
 
 The public landing page pairs an evergreen clothbound ledger photograph with a working sample review. Public headings use the installed Georgia or generic serif face. Navigation, forms, controls and tables keep the system sans stack. The same serif headings, evergreen navigation and ruled financial statements identify the customer and admin workspaces.
 
-Use the API’s signed monthly figures around a shared zero baseline. Keep exact values accessible in a table. Account distribution uses counts by type. Selecting a type filters the account directory. Empty, unavailable and demo responses must remain distinguishable from business results.
+Use the API’s signed monthly figures around a shared zero baseline. Keep exact values accessible in a table. Selecting a type filters the account directory. Empty, unavailable and demo responses must remain distinguishable from business results.
 
 Appearance stores theme, motion, table density and higher contrast on this device. At phone and tablet widths, customer navigation opens from the workspace header. Authenticated forms, chart labels and confirmation controls must remain usable at every density.
 

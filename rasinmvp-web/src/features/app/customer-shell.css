@@ -14,7 +14,7 @@
 .customer-sample { color:var(--muted); border-left:3px solid var(--border-strong); padding:8px 12px; margin-bottom:20px; font-size:12px; }
 .customer-skip { position:fixed; top:-80px; left:12px; z-index:100; background:var(--surface-raised); padding:12px; }
 .customer-skip:focus { top:8px; }
-.customer-main .impersonation-banner { flex-wrap:wrap; }
+.customer-main.customer-preview-paused { margin:0 auto; min-height:100svh; max-width:42rem; display:grid; align-content:center; gap:12px; }
 .customer-main textarea { font:inherit; }
 .customer-main textarea:focus-visible { outline:3px solid var(--primary); outline-offset:3px; }
 .workspace-tools { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }

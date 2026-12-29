@@ -1,0 +1,48 @@
+.admin-shell .two-column:has(.accuracy-chart) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+.approval-breakdown {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(250px, 36%);
+  overflow-wrap: anywhere;
+  gap: 24px;
+  align-items: center;
+}
+.approval-score { display: grid; place-items: center; width: 118px; }
+.approval-score > * { grid-area: 1 / 1; }
+.approval-score svg { width: 100%; }
+.approval-score strong { font-size: 20px; letter-spacing: -.04em; }
+.approval-breakdown dl { margin: 0; }
+.approval-breakdown dl div { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding: 8px 0; }
+.approval-breakdown dl div:last-child { border-top: 1px solid var(--ledger-rule); }
+.approval-breakdown dt { font-size: 14px; }
+.approval-breakdown dd { margin: 0; font-weight: 650; }
+.approval-breakdown div:first-child > dt::before, .approval-breakdown div:nth-child(2) > dt::before {
+  content: ""; display: inline-block; width: 10px; height: 10px;
+  background: var(--viz-teal); border-radius: 50%; margin-right: 8px;
+}
+.approval-breakdown div:nth-child(2) > dt::before { background: var(--viz-violet); border-radius: 1px; }
+.admin-shell :is(.approval-breakdown, .accuracy-chart) h2 { font-size: clamp(22px,2vw,28px); }
+.admin-shell .accuracy-chart { min-height: 0; }
+.accuracy-chart > p { margin: 10px 0 16px; }
+.accuracy-chart details { border-top: 1px solid var(--ledger-rule); }
+.accuracy-chart details p { margin: 0; font-size: 14px; padding: 0 8px 14px; }
+.accuracy-chart .accuracy-row { cursor: pointer; padding: 16px 8px; }
+.accuracy-chart .accuracy-row:hover { background: var(--ledger-paper); }
+.accuracy-chart .accuracy-row span::before { content: "▸ "; color: var(--muted); }
+.accuracy-chart [open] .accuracy-row span::before { content: "▾ "; }
+.accuracy-chart .bar-fill { background: var(--viz-blue); transform-origin: left; }
+.accuracy-chart.models .bar-fill { background: var(--viz-violet); }
+@keyframes accuracy-reveal { from { transform: scaleX(0); } }
+:root[data-motion="full"] .accuracy-chart .bar-fill { animation: accuracy-reveal .2s ease-out; }
+.accuracy-summary { container: approval / inline-size; }
+@container approval (max-width: 740px) {
+  .approval-breakdown { grid-template-columns: auto 1fr; gap: 16px; }
+  .approval-breakdown dl { grid-column: 1/-1; }
+}
+@container approval (max-width: 540px) {
+  .approval-score { width: 84px; }
+  .approval-score strong { font-size: 16px; }
+  .approval-breakdown { gap: 8px 14px; }
+}
+@container approval (max-width: 288px) {
+  .approval-breakdown { grid-template-columns: 1fr; }
+}

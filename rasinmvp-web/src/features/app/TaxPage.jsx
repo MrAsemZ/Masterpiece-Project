@@ -1,14 +1,16 @@
 import { useState } from 'react';
+import { CircleCheck, CircleMinus, UserRound } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui';
 import { appRequest } from './client';
-import { money } from './data';
+import { money, useAppData } from './data';
 import { SampleNotice } from './shared';
 import TaxPayments from './TaxPayments';
 import './support-pages.css';
 import './dashboard-auth.css';
 import './tax-preview.css';
+import './guides.css';
 
 const previewYear = 2026;
 const previewParams = { year: previewYear, scenario: 'single_business_2026' };
@@ -29,6 +31,9 @@ const incomeRows = [
 
 async function fetchPreview() {
   const result = await appRequest('tax', undefined, previewParams);
+  if (result?.is_placeholder === true) {
+    throw new Error('Rasin returned a placeholder. No estimate is available. You can still view payment history below.');
+  }
   const validEstimate = result?.estimate === null || (
     Number.isSafeInteger(result?.estimate?.approved_transaction_count) &&
     [...taxRows, ...incomeRows].every(([, field]) => Number.isSafeInteger(result?.estimate?.[field]))
@@ -81,20 +86,32 @@ function TaxYear({ year, today }) {
     retry: false,
     gcTime: 0,
   });
-  const result = supported && requested && preview.fetchStatus === 'idle' && !preview.error ? preview.data : null;
   const through = today < '2026-12-31' ? today : '2026-12-31';
+  const period = { from: '2026-01-01', to: through };
+  const pending = useAppData('review', { ...period, per_page: 1 }, { enabled: supported, staleTime: 0 });
+  const count = pending.data?.counts.pending;
+  const reviewLink = '/app/review?' + new URLSearchParams(period);
+  const blocked = supported && count > 0;
+  const result = !blocked && supported && requested && preview.fetchStatus === 'idle' && !preview.error ? preview.data : null;
   return <>
     {supported ? <section className="card tax-scope">
       <h2>2026 federal preview</h2>
       <p>Approved activity from January 1, 2026 through <time dateTime={through}>{through}</time> (UTC). This uses annual rules without forecasting future income.</p>
-      <div className="tax-assumptions">
-        <p><strong>Who this fits</strong>One full-year US resident under 65 filing single, with one cash-basis service business, the standard deduction and no dependents.</p>
-        <p><strong>What it counts</strong>Regular self-employment tax and federal income tax before the qualified business income (QBI) deduction and credits. It assumes no wages, other income or withholding.</p>
-        <p><strong>What it leaves out</strong>State and local taxes, alternative minimum tax, Additional Medicare Tax, special self-employment rules, itemized or other deductions and installment calculations.</p>
+      <div className="tax-readiness" role="status">
+        {pending.loading ? 'Checking the review queue…' : pending.error ? 'Could not check pending activity.' :
+          blocked ? <><strong>{count} pending in this period</strong><p>Review these transactions before requesting a preview.</p>
+            <Link to={reviewLink}>Review these {count} transactions</Link></> :
+            'No pending transactions in this period.'}
+        <Button type="button" disabled={pending.isFetching} onClick={() => pending.reload()}>Check again</Button>
       </div>
-      <p>Expenses are assumed to meet business-use and documentation rules. A category suggestion cannot verify eligibility. This is an illustration only. It is not tax advice or a filing calculation.</p>
+      <div className="tax-assumptions">
+        <p><strong className="scope-label"><UserRound size={18} aria-hidden="true" />Who this fits</strong>One full-year US resident under 65 filing single, with one cash-basis service business, the standard deduction and no dependents.</p>
+        <p><strong className="scope-label"><CircleCheck size={18} aria-hidden="true" />What it counts</strong>Regular self-employment tax and federal income tax before the qualified business income (QBI) deduction and credits. It assumes no wages, other income or withholding.</p>
+        <p><strong className="scope-label"><CircleMinus size={18} aria-hidden="true" />What it leaves out</strong>State and local taxes, alternative minimum tax, Additional Medicare Tax, special self-employment rules, itemized or other deductions and installment calculations.</p>
+      </div>
+      <p className="tax-limit">Expenses are assumed to meet business-use and documentation rules. A category suggestion cannot verify eligibility. This is an illustration only. It is not tax advice or a filing calculation.</p>
       <div className="support-actions">
-        <Button type="button" variant="primary" disabled={preview.isFetching}
+        <Button type="button" variant="primary" disabled={preview.isFetching || blocked || pending.loading}
           onClick={() => requested ? preview.refetch() : setRequested(true)}>
           {preview.isFetching ? 'Preparing preview…' : requested ? 'Refresh preview' : 'Preview 2026 estimate'}
         </Button>
@@ -112,7 +129,8 @@ function TaxYear({ year, today }) {
       <h2>Preview unavailable</h2>
       <p role="alert">{preview.error.message}</p>
       <div className="support-actions">
-        <Link to="/app/review">Review pending transactions</Link>
+        <Link to={reviewLink}>Review pending transactions</Link>
+        {preview.error.status === 409 && <Link to="/app/accounts">Check journal coverage</Link>}
         <Link to="/app/transactions">Check your transactions</Link>
       </div>
     </section>}

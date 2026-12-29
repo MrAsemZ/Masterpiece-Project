@@ -39,10 +39,11 @@ class BlockWritesWhileImpersonating
             return new JsonResponse(null, 204);
         }
 
-        if ($request->isMethod('GET') || ($request->isMethod('DELETE') && $request->is('api/admin/impersonate'))) {
+        if ($request->routeIs('session.user', 'sanctum.csrf-cookie')
+            || ($request->isMethod('DELETE') && $request->is('api/admin/impersonate'))) {
             return $next($request);
         }
 
-        abort(403, 'Writes are blocked while impersonating.');
+        abort(403, 'Customer impersonation is paused.');
     }
 }

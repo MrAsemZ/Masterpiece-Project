@@ -53,7 +53,17 @@ class AdminUserController extends Controller
             'journal_entries' => $user->journalEntries()->with('lines')->latest('posted_at')->limit(100)->get(),
             'tax_payments' => $user->taxPayments()->latest('paid_on')->get(),
             'chat_messages' => $user->chatMessages()->latest()->limit(100)->get(),
-            'audit_log' => AuditLog::query()->where('user_id', $user->getKey())->latest('created_at')->limit(100)->get(),
+            'audit_log' => AuditLog::query()->where('user_id', $user->getKey())->latest('created_at')->limit(100)->get()
+                ->map(function (AuditLog $entry) {
+                    $logger = app(AuditLogger::class);
+                    foreach (['before_values', 'after_values'] as $field) {
+                        if ($entry->$field !== null) {
+                            $entry->$field = $logger->withoutSecrets($entry->$field);
+                        }
+                    }
+
+                    return $entry;
+                }),
         ]);
     }
 
@@ -71,6 +81,7 @@ class AdminUserController extends Controller
     {
         return DB::transaction(function () use ($user, $request, $suspend): JsonResponse {
             $user = User::query()->customers()->lockForUpdate()->findOrFail($user->getKey());
+            abort_if($user->anonymized_at !== null, 403, 'Closed accounts cannot change status.');
             abort_if($suspend && $user->suspended_at !== null, 422, 'This account is already suspended.');
             abort_if(! $suspend && $user->suspended_at === null, 422, 'This account is not suspended.');
 
