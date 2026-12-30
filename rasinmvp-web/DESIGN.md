@@ -47,6 +47,8 @@ Use 150–200ms transitions for state changes. Honor reduced motion with static 
 
 The public landing page pairs an evergreen clothbound ledger photograph with a working sample review. Public headings use the installed Georgia or generic serif face. Navigation, forms, controls and tables keep the system sans stack. The same serif headings, evergreen navigation and ruled financial statements identify the customer and admin workspaces.
 
+The landing page uses dollar-green ink and warm paper. The original stippled American flag sits behind the hero ledger, and an engraved dollar seal sits behind pricing. Keep both illustrations decorative and let the foreground photograph keep its full aspect ratio. Set the transaction review below the hero so the artwork never covers the book or the review controls.
+
 Use the API’s signed monthly figures around a shared zero baseline. Keep exact values accessible in a table. Selecting a type filters the account directory. Empty, unavailable and demo responses must remain distinguishable from business results.
 
 Appearance stores theme, motion, table density and higher contrast on this device. At phone and tablet widths, customer navigation opens from the workspace header. Authenticated forms, chart labels and confirmation controls must remain usable at every density.

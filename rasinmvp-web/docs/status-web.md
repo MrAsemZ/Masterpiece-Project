@@ -626,3 +626,13 @@ Build reported `✓ built in 694ms`. Lint exited 0 without diagnostics. Browser 
 
 The focused API suite passed 65 tests and 648 assertions. The local unauthenticated HTTP request returned `401`. Stripe Sandbox paid $25 monthly and $300 yearly test invoices. Disposable Laravel reconciled them through locally signed requests, and the Admin browser displayed $325 received and one active subscriber on each plan. The prior UTC month showed $0 with both current subscribers still counted. The browser passed at 1440 and 390 px and closed with its SQLite fixture. Lint exited 0 without diagnostics. Build reported `✓ built in 840ms`.
 
+## Dollar-inspired landing page
+
+- `src/assets/rasin-flag-watermark.webp` is the original stippled flag in dollar-green ink.
+- `src/assets/rasin-dollar-watermark.webp` is the original engraved dollar seal.
+- `src/features/public/Landing.jsx` places both artworks in decorative background layers and keeps the original book photograph ahead of the transaction demo.
+- `src/features/public/public.css` adds warm paper, fine engraved borders, and the light and dark compositions.
+- `DESIGN.md` records the foreground and watermark rules.
+
+Build reported `✓ built in 584ms` and lint exited 0 without diagnostics. Browser checks passed at 390, 768, and 1440 px, including the desktop dark theme. The complete book photo fit in the initial 390 px view. The sample category could be changed with the keyboard and approved to produce a balanced entry. Pricing, FAQ, and sign-up navigation worked. Temporary browsers closed. The flag and seal were generated with the built-in image tool and exported as transparent WebP files.
+

@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, ChevronDown, CirclePlay, FileSpreadsheet, Layers, ListChecks, Lock, Sparkles } from 'lucide-react';
 import ledgerPhoto from '../../assets/rasin-ledger.jpg';
+import flagWatermark from '../../assets/rasin-flag-watermark.webp';
+import dollarWatermark from '../../assets/rasin-dollar-watermark.webp';
 import { LandingDemo, TourPreview } from './LandingDemo';
 import { sampleCategories } from './landingSample';
 
@@ -50,7 +52,7 @@ export default function Landing({ start, startLabel }) {
 
   const action = <Link className="press-button" to={start}>{startLabel}<ArrowRight size={17} aria-hidden="true" /></Link>;
 
-  return <>
+  return <div className="currency-landing">
     <section className="press-hero" id="hero" aria-labelledby="landing-title">
       <div className="hero-copy">
         <p className="press-kicker">AI-assisted bookkeeping</p>
@@ -65,7 +67,10 @@ export default function Landing({ start, startLabel }) {
           <li><Check size={15} aria-hidden="true" /> Optional 2026 federal estimate</li>
         </ul>
       </div>
-      <img className="hero-photo" src={ledgerPhoto} alt="A green Rasin ledger resting on ruled paper" fetchPriority="high" width="1536" height="1024" />
+      <div className="hero-ledger">
+        <img className="hero-watermark" src={flagWatermark} alt="" aria-hidden="true" decoding="async" width="1200" height="800" />
+        <img className="hero-photo" src={ledgerPhoto} alt="A green Rasin ledger resting on ruled paper" fetchPriority="high" width="1536" height="1024" />
+      </div>
     </section>
 
     <LandingDemo category={category} approved={approved} changeCategory={changeCategory} onToggleApproval={toggleApproval} picker={picker} approvalButton={approvalButton} />
@@ -151,6 +156,7 @@ export default function Landing({ start, startLabel }) {
     </section>
 
     <section className="press-pricing" id="pricing" tabIndex={-1} aria-labelledby="pricing-title">
+      <img className="pricing-watermark" src={dollarWatermark} alt="" aria-hidden="true" loading="lazy" decoding="async" width="768" height="512" />
       <div>
         <p className="press-kicker">Pricing</p>
         <h2 id="pricing-title">The Rasin plan</h2>
@@ -175,5 +181,5 @@ export default function Landing({ start, startLabel }) {
       <div><h2 id="cta-title">Start with your first transaction.</h2><p>Bring a CSV or connect a bank and see what’s waiting for review.</p></div>
       <div>{action}</div>
     </section>
-  </>;
+  </div>;
 }
