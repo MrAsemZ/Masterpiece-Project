@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -33,6 +34,13 @@ class StripeInvoice extends Model
             'coverage_start' => 'datetime',
             'coverage_end' => 'datetime',
         ];
+    }
+
+    public function scopePaidUsd(Builder $query): Builder
+    {
+        return $query->where('stripe_invoices.status', 'paid')
+            ->where('stripe_invoices.currency', 'usd')
+            ->where('stripe_invoices.amount_cents', '>', 0);
     }
 
     public function user(): BelongsTo

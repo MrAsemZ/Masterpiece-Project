@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminAiAccuracyController;
 use App\Http\Controllers\Admin\AdminAuditLogController;
 use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\AdminOverviewMetricsController;
+use App\Http\Controllers\Admin\AdminSubscriptionsController;
 use App\Http\Controllers\Admin\AdminSupportReportController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\ImpersonationController;
@@ -122,6 +123,7 @@ Route::post('/billing/webhook/stripe', StripeWebhookController::class);
 Route::prefix('admin')->middleware(['auth:sanctum', 'ensure.admin'])->group(function (): void {
     Route::get('/overview', AdminOverviewController::class);
     Route::get('/overview-metrics', AdminOverviewMetricsController::class);
+    Route::get('/subscriptions', AdminSubscriptionsController::class);
     Route::get('/users', [AdminUserController::class, 'index']);
     Route::get('/users/{user}', [AdminUserController::class, 'show']);
     Route::post('/users/{user}/suspend', [AdminUserController::class, 'suspend']);
