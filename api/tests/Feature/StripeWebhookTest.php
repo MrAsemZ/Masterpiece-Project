@@ -14,6 +14,7 @@ class StripeWebhookTest extends TestCase
 
     private User $customer;
     private const PATH = '/api/billing/webhook/stripe';
+    private const CONFIRM = '/api/billing/checkout/confirm';
 
     protected function setUp(): void
     {
@@ -219,6 +220,56 @@ class StripeWebhookTest extends TestCase
         $this->getJson('/api/paid-access')->assertJsonPath('state', 'active');
         $this->assertDatabaseCount('stripe_webhook_events', 1);
         $this->assertDatabaseCount('stripe_invoices', 1);
+    }
+
+    public function test_checkout_return_unlocks_a_confirmed_payment_before_the_webhook(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-02 UTC'));
+        $this->actingAs($this->customer)->getJson('/api/paid-access')->assertJsonPath('state', 'locked');
+        $this->checkoutSession();
+        $this->invoice('paid', 2500, 'price_test_monthly');
+        $this->subscription();
+
+        $this->postJson(self::CONFIRM)->assertOk()->assertJsonPath('active', true);
+        $this->assertDatabaseCount('stripe_webhook_events', 0);
+        $this->getJson('/api/paid-access')->assertOk()->assertJsonPath('state', 'active');
+        $this->postJson(self::CONFIRM)->assertOk()->assertJsonPath('active', true);
+
+        $this->invoice('paid', 2500, 'price_test_monthly');
+        $this->subscription();
+        $this->sendEvent('invoice.paid', ['object' => 'invoice', 'id' => 'in_one'])->assertOk();
+        $this->assertDatabaseCount('stripe_invoices', 1);
+        $this->assertSame(2, AuditLog::where('action', 'like', 'billing.%')->count());
+    }
+
+    public function test_checkout_return_cannot_unlock_an_unpaid_or_unrelated_session(): void
+    {
+        $this->postJson(self::CONFIRM)->assertUnauthorized();
+        $other = User::factory()->create();
+        $this->actingAs($other)->postJson(self::CONFIRM, ['session_id' => 'cs_one', 'active' => true])
+            ->assertOk()->assertJsonPath('active', false);
+
+        $this->actingAs($this->customer);
+        foreach ([['payment_status' => 'unpaid'], ['customer' => 'cus_other'], ['livemode' => true]] as $changes) {
+            $this->checkoutSession($changes);
+            $this->postJson(self::CONFIRM)->assertOk()->assertJsonPath('active', false);
+        }
+
+        $this->checkoutSession(['subscription' => 'sub_other']);
+        $this->invoice('paid', 2500, 'price_test_monthly');
+        $this->postJson(self::CONFIRM)->assertOk()->assertJsonPath('active', false);
+        $this->postJson('/api/imports')->assertStatus(402);
+        $this->assertDatabaseCount('stripe_invoices', 0);
+        $this->assertDatabaseCount('stripe_subscriptions', 0);
+    }
+
+    private function checkoutSession(array $changes = []): void
+    {
+        $this->reply('GET /v1/checkout/sessions/cs_one', $changes + [
+            'object' => 'checkout.session', 'id' => 'cs_one', 'customer' => 'cus_one', 'livemode' => false,
+            'mode' => 'subscription', 'status' => 'complete', 'payment_status' => 'paid',
+            'invoice' => 'in_one', 'subscription' => 'sub_one',
+        ]);
     }
 
     private function sendEvent(

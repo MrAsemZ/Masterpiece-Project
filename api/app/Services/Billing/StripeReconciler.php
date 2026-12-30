@@ -6,15 +6,61 @@ use App\Models\StripeCustomer;
 use App\Models\StripeInvoice;
 use App\Models\StripeSubscription;
 use App\Models\StripeWebhookEvent;
+use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Stripe\Checkout\Session;
 use Stripe\Event;
 use Stripe\Exception\ApiErrorException;
 
 class StripeReconciler
 {
-    public function __construct(private StripeService $stripe, private AuditLogger $audit) {}
+    public function __construct(private StripeService $stripe, private AuditLogger $audit, private PaidAccess $access) {}
+
+    public function confirmCheckout(User $user): bool
+    {
+        $state = $this->access->status($user->id)['state'];
+        if ($state === 'active' || $state === 'unavailable') {
+            return $state === 'active';
+        }
+
+        try {
+            return DB::transaction(function () use ($user): bool {
+                $customer = $user->stripeCustomer()->lockForUpdate()->first();
+                $sessionId = $customer?->checkout_session_id;
+                if (! $sessionId) {
+                    return false;
+                }
+                if ($this->access->allows($user->id)) {
+                    return true;
+                }
+
+                $session = $this->stripe->client()->checkout->sessions->retrieve($sessionId);
+                if ($session->payment_status !== 'paid' || ! is_string($session->invoice)
+                    || ! $this->syncCompletedSession($customer, $session)) {
+                    return false;
+                }
+
+                return $this->access->allows($user->id);
+            });
+        } catch (ApiErrorException) {
+            throw new BillingFailure('Could not verify your payment. Try again.');
+        }
+    }
+
+    public function syncCompletedSession(StripeCustomer $customer, Session $session): bool
+    {
+        if ($session->livemode !== false || $session->id !== $customer->checkout_session_id
+            || $session->customer !== $customer->stripe_customer_id || $session->mode !== 'subscription'
+            || $session->status !== 'complete' || ! is_string($session->subscription)) {
+            return false;
+        }
+
+        return is_string($session->invoice)
+            ? $this->invoice($customer, $session->invoice, $session->subscription)
+            : $this->subscription($customer, $session->subscription);
+    }
 
     public function handle(Event $event): void
     {
@@ -125,14 +171,15 @@ class StripeReconciler
         return true;
     }
 
-    private function invoice(StripeCustomer $customer, string $id): void
+    private function invoice(StripeCustomer $customer, string $id, ?string $expectedSubscription = null): bool
     {
         $remote = $this->stripe->client()->invoices->retrieve($id);
         $subscriptionId = $remote->parent->subscription_details->subscription ?? $remote->subscription ?? null;
         if ($remote->livemode !== false || $remote->id !== $id || $remote->customer !== $customer->stripe_customer_id
             || $remote->currency !== 'usd' || ! is_string($subscriptionId)
+            || ($expectedSubscription !== null && $subscriptionId !== $expectedSubscription)
             || ! $this->subscription($customer, $subscriptionId)) {
-            return;
+            return false;
         }
 
         $local = StripeInvoice::firstOrNew([
@@ -151,6 +198,8 @@ class StripeReconciler
         [$start, $end] = $this->coverage($remote, $subscriptionId);
         $local->fill(['coverage_start' => $start, 'coverage_end' => $end]);
         $this->save($local, 'billing.invoice_updated', ['status', 'amount_cents', 'paid_at', 'coverage_end']);
+
+        return true;
     }
 
     // Use the recurring subscription line's service period instead of the invoice's overall dates.

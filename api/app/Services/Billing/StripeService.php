@@ -8,6 +8,7 @@ use App\Models\StripeSubscription;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Stripe\Exception\ApiErrorException;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\StripeClient;
 
 class StripeService
@@ -54,7 +55,7 @@ class StripeService
         }
     }
 
-    public function checkout(User $user, string $plan): string
+    public function checkout(User $user, string $plan, StripeReconciler $reconciler): array
     {
         $this->requireConfiguration();
         $priceId = isset(BillingPlans::OPTIONS[$plan]) ? BillingPlans::priceId($plan) : null;
@@ -66,7 +67,9 @@ class StripeService
             $client = $this->client();
             $customer = DB::transaction(function () use ($user, $client, $priceId, $plan) {
                 User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-                $this->ensureCanSubscribe($user);
+                if ($user->activeStripeSubscription()->exists()) {
+                    return null;
+                }
                 $customer = $user->stripeCustomer()->first();
                 if ($customer) {
                     return $customer;
@@ -81,59 +84,69 @@ class StripeService
 
                 return $user->stripeCustomer()->create(['stripe_customer_id' => $remote->id]);
             });
+            if (! $customer) {
+                return ['subscription_exists' => true];
+            }
 
             // Keep the customer mapping committed across a failed Checkout call.
             // A second click or newly delivered subscription is checked under the same customer lock.
-            return DB::transaction(function () use ($user, $client, $customer, $priceId, $plan) {
+            return DB::transaction(function () use ($user, $client, $customer, $priceId, $plan, $reconciler): array {
                 $locked = StripeCustomer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
-                $this->ensureCanSubscribe($user);
+                if ($user->activeStripeSubscription()->exists()) {
+                    return ['subscription_exists' => true];
+                }
                 if (! $customer->wasRecentlyCreated) {
                     $this->validatePrice($client, $priceId, BillingPlans::OPTIONS[$plan]);
                 }
 
-                return $this->openSession($client, $locked, $priceId);
+                return $this->openSession($client, $locked, $priceId, $reconciler);
             });
         } catch (ApiErrorException) {
-            throw new BillingFailure('Could not open Checkout. Please try again.');
+            throw new BillingFailure('Could not open Stripe. Please try again.');
         }
     }
 
-    private function ensureCanSubscribe(User $user): void
-    {
-        if ($user->activeStripeSubscription()->exists()) {
-            throw new BillingFailure('A subscription already exists. Check your billing status.', 409);
-        }
-    }
-
-    private function openSession(StripeClient $client, StripeCustomer $customer, string $priceId): string
+    private function openSession(StripeClient $client, StripeCustomer $customer, string $priceId, StripeReconciler $reconciler): array
     {
         $previous = $customer->checkout_session_id;
         $sessions = $client->checkout->sessions;
         if ($previous) {
             $session = $sessions->retrieve($previous);
-            if ($session->customer !== $customer->stripe_customer_id || $session->livemode !== false) {
+            if ($session->id !== $previous || $session->customer !== $customer->stripe_customer_id || $session->livemode !== false) {
                 throw new BillingFailure();
             }
             if ($session->status === 'open') {
-                if (($session->metadata->rasin_price_id ?? null) !== $priceId) {
-                    throw new BillingFailure('A Checkout for another plan is open. Finish it or wait for it to expire.', 409);
+                if (($session->metadata->rasin_price_id ?? null) === $priceId) {
+                    return ['url' => $this->trustedUrl($session->url, 'checkout.stripe.com')];
                 }
 
-                return $this->trustedUrl($session->url, 'checkout.stripe.com');
+                try {
+                    $session = $sessions->expire($previous);
+                } catch (InvalidRequestException $failure) {
+                    $session = $sessions->retrieve($previous);
+                    if (! in_array($session->status, ['complete', 'expired'], true)) {
+                        throw $failure;
+                    }
+                }
             }
-            if ($session->status !== 'expired') {
-                $ended = $session->subscription && StripeSubscription::where('user_id', $customer->user_id)
+            if ($session->status === 'complete') {
+                if (! $reconciler->syncCompletedSession($customer, $session)) {
+                    throw new BillingFailure('Could not load your subscription. Please try again.');
+                }
+                $ended = StripeSubscription::where('user_id', $customer->user_id)
                     ->where('stripe_subscription_id', $session->subscription)
                     ->whereIn('status', StripeSubscription::TERMINAL_STATUSES)->exists();
                 if (! $ended) {
-                    throw new BillingFailure('Checkout is awaiting confirmation. Refresh billing shortly.', 409);
+                    return ['subscription_exists' => true];
                 }
+            } elseif ($session->status !== 'expired') {
+                throw new BillingFailure('Could not open Stripe. Please try again.');
             }
         }
 
         // The last persisted session identifies its successor across retries.
         // An interrupted request can safely ask again for that same Checkout.
-        $key = hash('sha256', 'checkout:'.$customer->stripe_customer_id.':'.($previous ?? 'first'));
+        $key = hash('sha256', 'checkout:'.$customer->stripe_customer_id.':'.($previous ?? 'first').':'.$priceId);
         $profile = $this->profileUrl();
         $session = $sessions->create([
             'customer' => $customer->stripe_customer_id,
@@ -148,7 +161,7 @@ class StripeService
         $url = $this->trustedUrl($session->url, 'checkout.stripe.com');
         $customer->update(['checkout_session_id' => $session->id]);
 
-        return $url;
+        return ['url' => $url];
     }
 
     public function portal(User $user): string

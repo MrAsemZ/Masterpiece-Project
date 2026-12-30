@@ -25,7 +25,7 @@ export default function CustomerLayout() {
   const navigate = useNavigate();
   const queue = useAppData('review', undefined, { enabled: !!auth && !auth.user.is_admin && !auth.impersonating });
   const queryClient = useQueryClient();
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, search } = useLocation();
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0);
   }, [pathname, hash]);
@@ -94,7 +94,7 @@ export default function CustomerLayout() {
         </div>
       </header>
       {error && <p role="alert" className="form-error">{error}</p>}
-      <PaidWorkspace pathname={pathname}><Outlet /></PaidWorkspace>
+      <PaidWorkspace pathname={pathname} search={search}><Outlet /></PaidWorkspace>
       <footer className="workspace-footer" aria-label="Workspace support">
         <ReportProblem pathname={pathname} customer={auth.user} />
       </footer>

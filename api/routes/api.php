@@ -111,6 +111,7 @@ Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): v
     // Billing
     Route::get('/billing', BillingController::class);
     Route::post('/billing/checkout', BillingCheckoutController::class);
+    Route::post('/billing/checkout/confirm', [BillingCheckoutController::class, 'confirm'])->middleware('throttle:10,1');
     Route::post('/billing/portal', [BillingController::class, 'portal']);
     Route::get('/billing/invoices/{invoice}/receipt', [BillingController::class, 'receipt'])->where('invoice', 'in_[A-Za-z0-9_]+');
 });

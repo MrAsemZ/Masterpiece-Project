@@ -19,19 +19,19 @@ stripe listen --all-snapshot --forward-to http://localhost:8000/api/billing/webh
 
 ## Manual checks
 
-- Cancel Checkout, then retry the same plan. An open session should reopen. If a customer selects a different plan while Checkout is open, the API asks them to finish or wait for the existing session to expire. Use separate Sandbox customers to check both plans without interfering with an existing subscription.
-- Complete a test payment. The profile may briefly show **Pending confirmation**. Check for a successful delivery in the CLI, an active plan, a next charge date, and a paid invoice with **View receipt**.
+- Leave the Stripe payment page, then click the same plan to reopen it. Select the other plan to replace the unpaid page and open Stripe at the new price. If the earlier payment completed, Rasin shows that subscription instead of starting another one.
+- Complete a test payment. When Checkout returns, Rasin verifies the saved session and its invoice directly with Stripe. Check for an active plan, a next charge date, and a paid invoice with **View receipt**. Check the CLI separately for signed delivery, which also handles customers who close Checkout before returning and payments for renewals.
 - Before payment, open Import, Review Queue and AI Assistant to confirm their actions are locked and existing records remain visible. After Stripe confirms a paid invoice, reopen those pages. For expiry and renewal, use a disposable Sandbox account and the [Stripe billing simulation tools](https://docs.stripe.com/billing/testing/test-clocks). Confirm actions lock when the paid period ends and unlock after a successful renewal. Jobs skipped while locked do not replay automatically.
 - Open **Manage billing**. Update the payment method, then schedule cancellation. Refresh after delivery and verify the masked card and the plan end date. An ended plan can subscribe again.
 - A second customer cannot read the first customer's invoice. Admin and older impersonation sessions cannot open customer billing.
-- If a return stays pending, check that the listener targets this API and the same Sandbox, that Laravel loaded its current signing secret, and that the Stripe migrations are applied. A generic CLI sample event lacks the customer mapping and subscription metadata from Rasin Checkout.
+- If Billing cannot verify a payment, check that the session is paid in the same Sandbox and the Stripe migrations are applied. For a webhook delivery issue, confirm the listener targets this API and Laravel loaded its current signing secret. A generic CLI sample event lacks the customer mapping and subscription metadata from Rasin Checkout.
 - For an invoice recorded before the coverage migration, resend the original signed `invoice.paid` or `invoice.payment_succeeded` event through Stripe if it is still available. Laravel retrieves and verifies the Stripe invoice again. A paid invoice without verified service dates cannot grant access.
 
 ## Code map
 
 - `api/app/Services/Billing/StripeService.php` checks the plan, creates or reuses Checkout and portal sessions, and checks receipt destinations. An interrupted Checkout request reuses its attempt key. A provider-side error can be cached under that key under [Stripe's idempotency rules](https://docs.stripe.com/api/idempotent_requests).
 - `api/app/Http/Controllers/Api/StripeWebhookController.php` verifies the original signed body. `api/app/Services/Billing/StripeReconciler.php` locks the customer, retrieves current Stripe state, checks ownership and price, and commits the event marker with the changes. Failed lookups can be retried. It stores neither the raw delivery nor hosted payment links.
-- `rasinmvp-web/src/features/app/BillingSection.jsx` refreshes the plan up to six times after Checkout, then offers manual refresh. The response contract is in [user-app-endpoints.md](user-app-endpoints.md).
+- `rasinmvp-web/src/features/app/BillingSection.jsx` confirms payment on Checkout return, refreshes billing and paid access, and offers a retry if verification is unavailable. The response contract is in [user-app-endpoints.md](user-app-endpoints.md).
 
 ## Files changed in this billing pass
 

@@ -87,8 +87,7 @@ class BillingCheckoutTest extends TestCase
         ]);
 
         $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
-            ->assertConflict()
-            ->assertJsonPath('message', 'A subscription already exists. Check your billing status.');
+            ->assertOk()->assertExactJson(['subscription_exists' => true]);
     }
 
     public function test_checkout_prevents_duplicate_pending_checkout(): void
@@ -110,8 +109,7 @@ class BillingCheckoutTest extends TestCase
         ]);
 
         $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
-            ->assertConflict()
-            ->assertJsonPath('message', 'A subscription already exists. Check your billing status.');
+            ->assertOk()->assertExactJson(['subscription_exists' => true]);
     }
 
     public function test_missing_webhook_secret_stops_checkout_before_contacting_stripe(): void
@@ -163,21 +161,48 @@ class BillingCheckoutTest extends TestCase
         $this->assertSame('cs_second', $customer->stripeCustomer->checkout_session_id);
     }
 
-    public function test_completed_session_blocks_a_second_checkout_until_terminal_confirmation(): void
+    public function test_pay_button_recovers_a_paid_subscription_that_rasin_did_not_record(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-02 UTC'));
+        $customer = User::factory()->create();
+        $customer->stripeCustomer()->create(['stripe_customer_id' => 'cus_one', 'checkout_session_id' => 'cs_one']);
+        $this->price();
+        $this->checkoutSession('cs_one', 'complete');
+        $this->paidInvoice($customer);
+
+        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
+            ->assertOk()->assertExactJson(['subscription_exists' => true]);
+        $this->getJson('/api/paid-access')->assertOk()->assertJsonPath('state', 'active');
+        $this->assertDatabaseCount('stripe_webhook_events', 0);
+        $this->assertDatabaseCount('stripe_invoices', 1);
+    }
+
+    public function test_pay_button_opens_a_new_page_after_stripe_confirms_the_old_subscription_ended(): void
     {
         $customer = User::factory()->create();
         $customer->stripeCustomer()->create(['stripe_customer_id' => 'cus_one', 'checkout_session_id' => 'cs_one']);
         $this->price();
         $this->checkoutSession('cs_one', 'complete');
-        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)->assertConflict();
-        $customer->stripeSubscriptions()->create([
-            'stripe_customer_id' => 'cus_one', 'stripe_subscription_id' => 'sub_one',
-            'stripe_price_id' => 'price_test_monthly', 'status' => 'incomplete_expired',
-        ]);
-        $this->price();
-        $this->checkoutSession('cs_one', 'complete');
+        $this->paidInvoice($customer, 'canceled');
         $this->checkoutSession('cs_new');
-        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertOk();
+        $this->actingAs($customer)->postJson('/api/billing/checkout', self::MONTHLY)
+            ->assertOk()->assertExactJson(['url' => 'https://checkout.stripe.com/c/pay/cs_new']);
+    }
+
+    public function test_payment_that_completes_during_a_plan_switch_is_recovered_once(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-02 UTC'));
+        $customer = User::factory()->create();
+        $customer->stripeCustomer()->create(['stripe_customer_id' => 'cus_one', 'checkout_session_id' => 'cs_one']);
+        $this->price(yearly: true);
+        $this->checkoutSession('cs_one', 'open');
+        $this->reply('POST /v1/checkout/sessions/cs_one/expire', ['error' => ['message' => 'Already complete.']], 400);
+        $this->checkoutSession('cs_one', 'complete');
+        $this->paidInvoice($customer);
+
+        $this->actingAs($customer)->postJson('/api/billing/checkout', ['plan' => 'yearly'])
+            ->assertOk()->assertExactJson(['subscription_exists' => true]);
+        $this->assertDatabaseCount('stripe_invoices', 1);
     }
 
     public function test_interrupted_checkout_keeps_the_customer_and_reuses_the_same_attempt_key(): void
@@ -208,7 +233,7 @@ class BillingCheckoutTest extends TestCase
         $this->assertEmpty($this->calls);
     }
 
-    public function test_yearly_checkout_uses_the_server_price_and_blocks_a_second_open_plan(): void
+    public function test_yearly_checkout_uses_the_server_price_and_can_switch_to_monthly_before_payment(): void
     {
         $customer = User::factory()->create();
         $this->actingAs($customer);
@@ -220,8 +245,11 @@ class BillingCheckoutTest extends TestCase
 
         $this->price();
         $this->checkoutSession('cs_yearly', 'open', yearly: true);
-        $this->postJson('/api/billing/checkout', self::MONTHLY)->assertConflict();
-        $this->assertSame('cs_yearly', $customer->stripeCustomer->checkout_session_id);
+        $this->reply('POST /v1/checkout/sessions/cs_yearly/expire', ['object' => 'checkout.session', 'id' => 'cs_yearly', 'status' => 'expired']);
+        $this->checkoutSession('cs_monthly');
+        $this->postJson('/api/billing/checkout', self::MONTHLY)
+            ->assertOk()->assertExactJson(['url' => 'https://checkout.stripe.com/c/pay/cs_monthly']);
+        $this->assertSame('cs_monthly', $customer->stripeCustomer->checkout_session_id);
     }
 
     private function price(array $override = [], bool $yearly = false): void
@@ -237,9 +265,33 @@ class BillingCheckoutTest extends TestCase
     private function checkoutSession(string $id, ?string $status = null, bool $yearly = false): void
     {
         $this->reply($status ? "GET /v1/checkout/sessions/$id" : 'POST /v1/checkout/sessions', [
-            'object' => 'checkout.session', 'id' => $id, 'customer' => 'cus_one', 'livemode' => false,
+            'object' => 'checkout.session', 'id' => $id, 'customer' => 'cus_one', 'livemode' => false, 'mode' => 'subscription',
             'metadata' => ['rasin_price_id' => $yearly ? 'price_test_yearly' : 'price_test_monthly_v2'], 'status' => $status ?? 'open',
-            'url' => "https://checkout.stripe.com/c/pay/$id", 'subscription' => 'sub_one',
+            'url' => "https://checkout.stripe.com/c/pay/$id", 'subscription' => 'sub_one', 'invoice' => 'in_one',
+        ]);
+    }
+
+    private function paidInvoice(User $customer, string $status = 'active'): void
+    {
+        $start = strtotime('2027-01-01 UTC');
+        $end = strtotime('2027-02-01 UTC');
+        $this->reply('GET /v1/invoices/in_one', [
+            'object' => 'invoice', 'id' => 'in_one', 'customer' => 'cus_one', 'livemode' => false,
+            'parent' => ['subscription_details' => ['subscription' => 'sub_one']],
+            'currency' => 'usd', 'status' => 'paid', 'amount_paid' => 2500, 'created' => $start,
+            'status_transitions' => ['paid_at' => $start],
+            'lines' => ['data' => [[
+                'amount' => 2500, 'parent' => ['subscription_item_details' => ['subscription' => 'sub_one']],
+                'pricing' => ['price_details' => ['price' => 'price_test_monthly_v2']],
+                'period' => ['start' => $start, 'end' => $end],
+            ]]],
+        ]);
+        $this->reply('GET /v1/subscriptions/sub_one', [
+            'object' => 'subscription', 'id' => 'sub_one', 'customer' => 'cus_one', 'livemode' => false,
+            'metadata' => ['rasin_user_id' => (string) $customer->id], 'status' => $status,
+            'items' => ['data' => [[
+                'price' => ['id' => 'price_test_monthly_v2'], 'current_period_start' => $start, 'current_period_end' => $end,
+            ]]],
         ]);
     }
 }

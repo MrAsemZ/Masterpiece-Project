@@ -569,3 +569,30 @@ Lint exited 0 without diagnostics. The production build reported `✓ built in 8
 
 Apply the coverage migration before testing with a saved workspace. Live Stripe Sandbox payment and expiry are unverified. Use Profile → Billing, complete a test payment, and check Import, Review Queue, and AI Assistant before payment, after webhook delivery, and after the paid period ends.
 
+## Automatic payment confirmation on Checkout return
+
+- `src/features/app/BillingSection.jsx` removes the Sandbox label and pending screen, verifies the payment automatically, and offers a retry if verification fails.
+- `src/features/app/CustomerLayout.jsx` passes the current Checkout return query to the workspace.
+- `src/features/app/PaidWorkspace.jsx` keeps the subscribe banner off Billing during the Checkout return.
+- `src/features/app/mockConfig.js` registers the confirmation endpoint.
+- `src/features/app/types.d.ts` records the confirmation response.
+- `../api/routes/api.php` registers the authenticated, rate-limited confirmation route.
+- `../api/app/Http/Controllers/Api/BillingCheckoutController.php` returns the verified access result.
+- `../api/app/Services/Billing/StripeReconciler.php` verifies the saved Checkout and reconciles the matching Stripe invoice using the existing webhook logic.
+- `../api/tests/Feature/StripeWebhookTest.php` covers confirmation before a webhook, duplicate delivery, and unpaid or unrelated sessions.
+- `../docs/user-app-endpoints.md` and `../docs/stripe-sandbox.md` document the new flow.
+
+The production build reported `✓ built in 807ms` and lint exited 0 without diagnostics. The focused API suite passed 61 tests and 582 assertions. A real $25 monthly Sandbox Checkout returned to the 1440 px browser, where `POST /api/billing/checkout/confirm` returned `200` with `active: true`. The browser rendered the paid invoice and enabled imports. The disposable Laravel workspace recorded zero webhook deliveries, and its browser and SQLite fixture were closed. An unauthenticated call on the running local API returned `401`.
+
+## Pay buttons and previously paid subscriptions
+
+- `src/features/app/BillingSection.jsx` opens Stripe from **Pay monthly** or **Pay yearly** and automatically refreshes an existing subscription.
+- `src/features/app/types.d.ts` describes both payment URL and existing subscription responses.
+- `../api/app/Http/Controllers/Api/BillingCheckoutController.php` returns either result from the existing payment route.
+- `../api/app/Services/Billing/StripeService.php` resumes or replaces an unpaid Stripe page and recovers a completed payment before offering another one.
+- `../api/app/Services/Billing/StripeReconciler.php` verifies and records the matching Stripe subscription or invoice.
+- `../api/tests/Feature/BillingCheckoutTest.php` covers recovery, switching plans, and a payment that completes during a switch.
+- `../docs/user-app-endpoints.md` and `../docs/stripe-sandbox.md` document payment links, switching plans, and recovery.
+
+Build reported `✓ built in 628ms`. Lint exited 0 without diagnostics. The focused API suite passed 63 tests and 618 assertions. In a disposable browser, both buttons returned HTTP `200` and opened the correct hosted Stripe page. Stripe recorded the unpaid $25 monthly page as expired and the $300 yearly page as open after the switch. The earlier paid subscription missing from the local workspace was synced from Stripe and verified as active with its paid invoice. The sync did not create another payment.
+

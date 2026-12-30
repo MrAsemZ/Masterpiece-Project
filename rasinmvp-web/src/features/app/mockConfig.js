@@ -35,6 +35,7 @@ export const MOCK_ENDPOINTS = {
   billing: { method: 'GET', path: '/api/billing', mock: false },
   paidAccess: { method: 'GET', path: '/api/paid-access', mock: false },
   billingCheckout: { method: 'POST', path: '/api/billing/checkout', mock: false },
+  billingConfirm: { method: 'POST', path: '/api/billing/checkout/confirm', mock: false },
   billingPortal: { method: 'POST', path: '/api/billing/portal', mock: false },
   billingReceipt: { method: 'GET', path: '/api/billing/invoices/:id/receipt', mock: false },
   profileUpdate: { method: 'PATCH', path: '/api/profile', mock: false },

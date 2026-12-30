@@ -277,8 +277,10 @@ export interface BillingResponse {
   }>;
 }
 
-export interface BillingCheckoutResponse {
-  url: string;
+export type BillingCheckoutResponse = { url: string } | { subscription_exists: true };
+
+export interface BillingConfirmResponse {
+  active: boolean;
 }
 
 export interface BillingPortalResponse {

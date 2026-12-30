@@ -9,7 +9,7 @@ const paidPages = new Set([
   '/app/accounts', '/app/chart-of-accounts', '/app/assistant', '/app/tax', '/app/tax-estimate',
 ]);
 
-export default function PaidWorkspace({ pathname, children }) {
+export default function PaidWorkspace({ pathname, search, children }) {
   const { data, error, reload } = useAppData('paidAccess', undefined, {
     refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchInterval: 15000,
   });
@@ -42,10 +42,12 @@ export default function PaidWorkspace({ pathname, children }) {
     : state === 'unavailable' ? 'Subscription status is unavailable right now.'
       : state === 'expired' ? 'Your paid period ended. Renew to use bookkeeping features.'
         : 'Subscribe to unlock imports, AI suggestions, and transaction review actions.';
-  const restricted = paidPages.has(pathname.toLowerCase().replace(/\/+$/, ''));
+  const page = pathname.toLowerCase().replace(/\/+$/, '');
+  const restricted = paidPages.has(page);
+  const checkoutReturn = page === '/app/profile' && new URLSearchParams(search).get('billing') === 'success';
 
   return <PaidAccessContext.Provider value={{ state, restricted, reason, reload }}>
-    {state !== 'active' && <aside className="workspace-paid-notice" id="workspace-paid-notice" aria-label="Bookkeeping access">
+    {state !== 'active' && !checkoutReturn && <aside className="workspace-paid-notice" id="workspace-paid-notice" aria-label="Bookkeeping access">
       <p role="status">{reason}</p>
       {state === 'unavailable' ? <Button type="button" onClick={() => void reload()}>Refresh access</Button>
         : state !== 'loading' && <Link className="button button-secondary" to="/app/profile#billing">
