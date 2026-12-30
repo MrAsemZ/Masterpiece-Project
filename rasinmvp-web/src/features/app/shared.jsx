@@ -10,7 +10,7 @@ import { useCustomer } from './useCustomer';
  */
 export function CustomerState({ loading, error, retry }) {
   if (loading) return <StatePanel kind="loading" title="Loading your books…" />;
-  if (error) return <StatePanel title="Could not load this page" detail={error instanceof Error ? error.message : 'Please try again.'} action={retry && <ActionButton onClick={retry}>Try again</ActionButton>} />;
+  if (error) return <StatePanel title="Could not load this page" detail={error instanceof Error ? error.message : 'Please try again.'} action={retry && <Button onClick={retry}>Try again</Button>} />;
   return null;
 }
 
@@ -28,6 +28,6 @@ export function SampleNotice({ endpoint }) { return endpointUsesMock(endpoint) ?
  * @property {'sm'|'md'} [size]
  */
 export function ActionButton({ disabled, title, ...props }) {
-  const { readOnly, reason } = useCustomer();
-  return <Button {...props} disabled={readOnly || disabled} title={readOnly ? reason : title} aria-describedby={readOnly ? 'customer-readonly' : undefined} />;
+  const { readOnly, reason, reasonId } = useCustomer();
+  return <Button {...props} disabled={readOnly || disabled} title={readOnly ? reason : title} aria-describedby={readOnly ? reasonId : undefined} />;
 }

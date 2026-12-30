@@ -35,8 +35,10 @@
 }
 .funding-import .ir-upload svg { color: var(--viz-blue); }
 .funding-import .ir-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.funding-import .ir-upload:hover, .funding-import .ir-upload:focus-within { outline: 2px solid var(--viz-blue); outline-offset: 2px; }
+.funding-import .ir-upload:has(input:enabled):is(:hover, :focus-within) { outline: 2px solid var(--viz-blue); outline-offset: 2px; }
 .funding-import .ir-upload:has(input:disabled), .funding-import .ir-upload input:disabled { cursor: not-allowed; }
+.funding-import .ir-upload:has(input:disabled) { background: var(--surface-raised); border-color: var(--border-strong); }
+.funding-import .ir-upload:has(input:disabled) svg { color: var(--muted); }
 .funding-import .funding-approval, .funding-import .funding-filename, .funding-template { display: flex; align-items: flex-start; gap: 8px; line-height: 1.5; margin: 0; }
 .funding-import .funding-approval svg, .funding-import .funding-filename svg, .funding-template svg { margin-top: 2px; flex: none; color: var(--primary); }
 .funding-import .ir-help .funding-approval { margin: 12px 0; }
@@ -51,7 +53,7 @@
 .funding-import .ir-error { overflow-wrap: anywhere; }
 .funding-import .ir-error a { color: inherit; text-decoration: underline; }
 :root[data-motion="full"] .funding-import .ir-upload svg { transition: transform 180ms ease-out; }
-:root[data-motion="full"] .funding-import .ir-upload:is(:hover, :focus-within) svg { transform: translateY(-3px); }
+:root[data-motion="full"] .funding-import .ir-upload:has(input:enabled):is(:hover, :focus-within) svg { transform: translateY(-3px); }
 @container (max-width: 670px) {
   .funding-import .ir-import-grid { grid-template-columns: minmax(0, 1fr); }
   .funding-banks .bank-connection-header .button { width: 100%; }

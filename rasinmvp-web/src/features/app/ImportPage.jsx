@@ -28,7 +28,7 @@ function verifiedImport(response, expectedId) {
 export default function ImportPage() {
   const accounts = useAppData('accounts', { importable: 'true' });
   const importableAccounts = accounts.data?.data.filter(item => item.can_import && item.is_active) ?? [];
-  const { readOnly, reason } = useCustomer();
+  const { readOnly, reason, reasonId } = useCustomer();
   const [account, setAccount] = useState('');
   const [file, setFile] = useState(null);
   const [result, setResult] = useState(null);
@@ -124,7 +124,7 @@ export default function ImportPage() {
           {importableAccounts.length === 0 ? <p>Add a bank account or credit card to choose where this statement belongs.</p> : <>
             <div className="funding-account-picker">
               <label htmlFor="import-statement-account">Statement account</label>
-              <select id="import-statement-account" disabled={readOnly || busy || !!accounts.error} title={readOnly ? reason : undefined} aria-describedby="import-account-hint"
+              <select id="import-statement-account" disabled={readOnly || busy || !!accounts.error} title={readOnly ? reason : undefined} aria-describedby={readOnly ? `import-account-hint ${reasonId}` : 'import-account-hint'}
                 required value={selected ? account : ''} onChange={event => { setAccount(event.target.value); setError(''); }}>
                 <option value="">Choose the account on your statement</option>
                 {accountGroups.map(([type, label]) => {
@@ -142,10 +142,11 @@ export default function ImportPage() {
           </>}
           <label className="ir-upload">
             {file ? <FileSpreadsheet size={28} aria-hidden="true" /> : <FileUp size={28} aria-hidden="true" />}
-            <strong>{file ? file.name : 'Choose your bank CSV'}</strong>
+            <strong>{readOnly ? 'CSV uploads are locked' : file ? file.name : 'Choose your bank CSV'}</strong>
             <span>{file ? 'Choose a different file' : 'Statement file · Up to 5 MiB and 10,000 rows'}</span>
             <input type="file" aria-label="Statement file" accept=".csv,text/csv" required disabled={readOnly || busy}
-              title={readOnly ? reason : undefined} onChange={event => { setFile(event.target.files?.[0] ?? null); setError(''); }} />
+              title={readOnly ? reason : undefined} aria-describedby={readOnly ? reasonId : undefined}
+              onChange={event => { setFile(event.target.files?.[0] ?? null); setError(''); }} />
           </label>
           <p className="funding-approval"><ListChecks size={18} aria-hidden="true" />Imported purchases go to Review unless they match an auto-approval rule you enabled.</p>
           <ActionButton className="ir-primary" type="submit" disabled={busy || !!accounts.error || !file || !selected}>

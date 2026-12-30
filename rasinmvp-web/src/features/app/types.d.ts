@@ -245,6 +245,12 @@ export interface AssistantReplyResponse {
   messages: [AssistantMessage, AssistantMessage];
 }
 
+export interface PaidAccessResponse {
+  state: 'locked' | 'active' | 'expired' | 'unavailable';
+  paid_until: string | null;
+  checked_at: string;
+}
+
 export interface BillingResponse {
   billing_configured: boolean;
   checkout_configured: boolean;

@@ -10,6 +10,7 @@ import { useAppData } from './data';
 import { Button, StatePanel } from '../../components/ui';
 import Appearance from '../theme/Appearance';
 import ReportProblem from '../support/ReportProblem';
+import PaidWorkspace from './PaidWorkspace';
 import * as Popover from '@radix-ui/react-popover';
 import './customer-shell.css';
 
@@ -92,7 +93,8 @@ export default function CustomerLayout() {
           </div>
         </div>
       </header>
-      {error && <p role="alert" className="form-error">{error}</p>}<Outlet />
+      {error && <p role="alert" className="form-error">{error}</p>}
+      <PaidWorkspace pathname={pathname}><Outlet /></PaidWorkspace>
       <footer className="workspace-footer" aria-label="Workspace support">
         <ReportProblem pathname={pathname} customer={auth.user} />
       </footer>

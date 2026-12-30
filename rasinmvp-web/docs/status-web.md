@@ -519,3 +519,53 @@ Public pricing and Profile → Billing show $25 USD monthly and $300 USD yearly.
 
 Build reported `✓ built in 654ms`. Lint exited 0 without diagnostics. The focused Checkout, billing controller, and webhook suites passed 46 tests and 344 assertions. The browser passed 14 checks at 390 and 1440 px through disposable Laravel and simulated Stripe. Monthly and yearly Checkout requests each returned 200, and both returns stayed pending without a recorded payment. The temporary browser and fixtures closed. Actual Stripe Sandbox delivery, paid-access enforcement, and Admin revenue metrics remain open.
 
+## Paid workspace access
+
+Customers can browse after signup and after their paid period ends. A confirmed paid Stripe invoice unlocks imports, categorization and approvals, AI requests, and bookkeeping writes through its verified service period. Billing, support, profile changes, bank disconnect, and reads of existing records remain available. A failed renewal leaves the current paid period intact and does not extend it. The API enforces the same gate for direct requests and background jobs.
+
+### Changed files
+
+- `src/features/app/PaidWorkspace.jsx` refreshes access, shows the subscription notice, and relocks controls at expiration.
+- `src/features/app/PaidAccessContext.js` shares paid access with workspace screens.
+- `src/features/app/CustomerLayout.jsx` places the notice and access provider in the workspace shell.
+- `src/features/app/useCustomer.js` combines the paid lock and the existing impersonation lock.
+- `src/features/app/shared.jsx` keeps failed reads retryable while paid actions are locked.
+- `src/features/app/ImportPage.jsx` labels and describes the locked CSV control.
+- `src/features/app/funding.css` removes the active dropzone treatment and hover effect while uploads are locked.
+- `src/features/app/BankConnectionsPage.jsx` keeps disconnect available and locks sync, repair, and new links.
+- `src/features/app/MerchantRuleButton.jsx` disables suggestion-rule shortcuts while locked.
+- `src/features/app/BillingSection.jsx` waits for verified paid access after Checkout.
+- `src/features/app/client.js` refreshes access when a protected request is denied.
+- `src/features/app/mockConfig.js` registers the real access endpoint.
+- `src/features/app/types.d.ts` describes the access response.
+- `src/features/app/customer-shell.css` styles the workspace notice.
+- `../api/app/Http/Controllers/Api/PaidAccessController.php` returns the workspace access and check time.
+- `../api/app/Http/Middleware/RequirePaidBookkeeping.php` enforces access for paid requests.
+- `../api/app/Services/Billing/PaidAccess.php` checks owner, subscription, and confirmed invoice coverage.
+- `../api/app/Services/Billing/StripeReconciler.php` records verified dates from Stripe and reconciles older paid invoices on signed redelivery.
+- `../api/app/Models/StripeInvoice.php` exposes the verified coverage dates to Laravel.
+- `../api/database/migrations/2026_12_28_000003_add_paid_coverage_to_stripe_invoices.php` stores and indexes coverage dates.
+- `../api/app/Services/Banking/PlaidSync.php` checks access before contacting Plaid and before storing results.
+- `../api/app/Jobs/SuggestWithGemini.php` checks access before requesting and storing a suggestion.
+- `../api/app/Jobs/ApplyPurchaseRules.php` checks access before automatic approvals.
+- `../api/routes/api.php` groups paid customer routes separately from browsing and account access.
+- `../api/tests/Feature/PaidAccessTest.php` tests paid windows, account isolation, request denials, and background pauses.
+- `../api/tests/Feature/StripeWebhookTest.php` verifies signed paid invoices and redelivery for older subscriptions.
+- `../api/tests/Concerns/WithPaidBookkeeping.php` supplies the paid setup for existing tests covering unrelated bookkeeping behavior.
+- `../api/tests/Feature/AccountHierarchyTest.php`, `AccountingTest.php`, `ConnectedWorkflowTest.php`, `CustomCategoryTest.php`, `CustomerDemoApiTest.php`, `CustomerFollowupApiTest.php`, `CustomerImportTest.php`, `FederalTaxPreviewTest.php`, `GeminiTest.php`, `PlaidSandboxTest.php`, and `PurchaseRulesTest.php` opt their existing fixtures into that setup.
+- `../docs/user-app-endpoints.md` documents the access endpoint and protected routes.
+- `../docs/stripe-sandbox.md` documents setup, earlier invoices, and manual payment and renewal checks.
+
+### Verification
+
+| Browser check at 390 and 1440 px | Captured response and rendered result |
+| --- | --- |
+| Signup and billing | `POST /register` → `201`; `GET /api/billing?page=1` → `200`. Signup opened Dashboard and the subscription link opened Billing. |
+| Unpaid | `GET /api/paid-access` → `200`. Import and AI controls were disabled. Review Queue returned `200` and showed the pending purchase with its category picker disabled. |
+| Confirmed coverage | `GET /api/paid-access` → `200`. The opened Review Queue unlocked without reloading, and CSV and AI controls became available. `POST /api/assistant/messages` → `201` and rendered a demo reply. |
+| Expired coverage | `GET /api/paid-access` → `200`. The expiry message and locked controls appeared while the AI page stayed open. The earlier conversation and pending purchase stayed visible. |
+
+Lint exited 0 without diagnostics. The production build reported `✓ built in 826ms`. Focused Laravel tests passed 59 tests and 535 assertions. The wider disposable SQLite run passed 31 of 33. The remaining checks were the same-day review-source filter in `GeminiTest` and a repeated fixture ID in `PlaidSandboxTest`. The temporary Edge session and both SQLite fixtures closed. Saved MySQL data was kept intact.
+
+Apply the coverage migration before testing with a saved workspace. Live Stripe Sandbox payment and expiry are unverified. Use Profile → Billing, complete a test payment, and check Import, Review Queue, and AI Assistant before payment, after webhook delivery, and after the paid period ends.
+

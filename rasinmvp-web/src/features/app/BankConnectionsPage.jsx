@@ -30,7 +30,7 @@ function LastSync({ timestamp }) {
     : <span>No sync yet</span>;
 }
 
-function ConnectionRow({ item, busy, watching, feedback, onSync, onRepair, onDisconnect }) {
+function ConnectionRow({ item, busy, impersonating, watching, feedback, onSync, onRepair, onDisconnect }) {
   const [label, tone] = statusLabels[item.status] ?? ['Status unavailable', 'neutral'];
   const name = bankConnectionLabel(item);
   const count = item.needs_attention_count ?? 0;
@@ -61,7 +61,7 @@ function ConnectionRow({ item, busy, watching, feedback, onSync, onRepair, onDis
         <RefreshCw size={16} aria-hidden="true" />Sync transactions
       </ActionButton>}
       {item.status !== 'disconnected' && <ConfirmDialog
-        trigger={<ActionButton type="button" disabled={busy}>Disconnect</ActionButton>}
+        trigger={<Button type="button" disabled={busy || impersonating}>Disconnect</Button>}
         title={'Disconnect ' + name + '?'} description="This stops future syncs. Your past transactions, accounts and books stay available."
         variant="danger" confirmText="Disconnect bank" onConfirm={() => void onDisconnect(item)} />}
     </div>
@@ -69,11 +69,11 @@ function ConnectionRow({ item, busy, watching, feedback, onSync, onRepair, onDis
 }
 
 export default function BankConnectionsPage() {
-  const { readOnly } = useCustomer();
-  return <BankConnections key={String(readOnly)} readOnly={readOnly} />;
+  const { readOnly, impersonating } = useCustomer();
+  return <BankConnections key={String(readOnly)} readOnly={readOnly} impersonating={impersonating} />;
 }
 
-function BankConnections({ readOnly }) {
+function BankConnections({ readOnly, impersonating }) {
   const { data, loading, error, reload } = useAppData('bankConnections');
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState('idle');
@@ -246,7 +246,7 @@ function BankConnections({ readOnly }) {
   }
 
   async function disconnect(item) {
-    if (readOnly || busy) return;
+    if (impersonating || busy) return;
     setRequest({ id: item.id, action: 'disconnect' });
     setActionError('');
     setNotice('');
@@ -310,7 +310,7 @@ function BankConnections({ readOnly }) {
           && item.catch_up_configured === false && item.webhook_configured === false) &&
           <p className="bank-connection-message">Automatic bank updates are off. Use Sync transactions to check for new purchases. Category suggestions run after import.</p>}
         {connections.length > 0 && <ul className="bank-connection-list">
-          {connections.map(item => <ConnectionRow key={item.id} item={item} busy={busy}
+          {connections.map(item => <ConnectionRow key={item.id} item={item} busy={busy} impersonating={impersonating}
             watching={watch?.id === item.id || (request?.id === item.id && request.action === 'sync')}
             feedback={syncFeedback?.id === item.id ? syncFeedback : null}
             onSync={sync} onRepair={connect} onDisconnect={disconnect} />)}

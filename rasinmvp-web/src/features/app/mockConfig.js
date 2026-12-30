@@ -33,6 +33,7 @@ export const MOCK_ENDPOINTS = {
   assistantHistory: { method: 'GET', path: '/api/assistant/messages', mock: false },
   assistantSend: { method: 'POST', path: '/api/assistant/messages', mock: false },
   billing: { method: 'GET', path: '/api/billing', mock: false },
+  paidAccess: { method: 'GET', path: '/api/paid-access', mock: false },
   billingCheckout: { method: 'POST', path: '/api/billing/checkout', mock: false },
   billingPortal: { method: 'POST', path: '/api/billing/portal', mock: false },
   billingReceipt: { method: 'GET', path: '/api/billing/invoices/:id/receipt', mock: false },

@@ -40,6 +40,7 @@ export async function appRequest(key, body, params = {}, signal = undefined) {
     if (axios.isAxiosError(cause)) {
       if (!axios.isCancel(cause)) recordSupportFailure(supportRequest, cause.response?.status, cause.response?.headers?.['x-request-id']);
       const response = cause.response?.data;
+      if (response?.code === 'paid_access_required') window.dispatchEvent(new Event('paid-access-denied'));
       if (cause.response?.status === 419) throw new Error('Your session expired. Reload the page and try again.');
       if (cause.response?.status >= 500 && cause.response.status !== 503) throw new Error('The service is temporarily unavailable. Please try again.');
       const error = new Error(response?.errors ? Object.values(response.errors).flat().join(' ') : response?.message || 'Could not reach the API. Please try again.');

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { CreditCard } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -7,6 +7,7 @@ import { money, useAppData } from './data';
 import { endpointUsesMock, MOCK_ENDPOINTS } from './mockConfig';
 import { ActionButton, CustomerState, SampleNotice } from './shared';
 import { useCustomer } from './useCustomer';
+import { PaidAccessContext } from './PaidAccessContext';
 
 const labels = {
   active: 'Active', trial: 'Trial', cancelled: 'Cancelled', past_due: 'Past due',
@@ -15,6 +16,8 @@ const labels = {
 
 export function BillingSection() {
   const { readOnly } = useCustomer();
+  const access = useContext(PaidAccessContext);
+  const reloadAccess = access?.reload;
   const [busy, setBusy] = useState(false);
   const opening = useRef(false);
   const [error, setError] = useState('');
@@ -25,7 +28,7 @@ export function BillingSection() {
   const result = new URLSearchParams(window.location.search).get('billing');
   const canSubscribe = !plan || plan.status === 'cancelled';
   const configured = data?.billing_configured === true;
-  const pending = configured && !readOnly && result === 'success' && (canSubscribe || plan.status === 'incomplete' || !data.payment_recorded);
+  const pending = configured && !readOnly && result === 'success' && (canSubscribe || access?.state !== 'active');
   const action = canSubscribe ? 'billingCheckout' : 'billingPortal';
 
   useEffect(() => {
@@ -33,10 +36,11 @@ export function BillingSection() {
     let checks = 0;
     const timer = window.setInterval(() => {
       reload({ cancelRefetch: false });
+      reloadAccess?.({ cancelRefetch: false });
       if (++checks >= 6) window.clearInterval(timer);
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [pending, reload, loadError]);
+  }, [pending, reload, reloadAccess, loadError]);
 
   useEffect(() => {
     if (window.location.hash === '#billing') document.getElementById('billing')?.scrollIntoView();
@@ -74,7 +78,7 @@ export function BillingSection() {
         {pending ? (
           <div className="support-actions">
             <p role="status">Pending confirmation from Stripe. Check back shortly.</p>
-            <Button type="button" onClick={() => reload()}>Refresh status</Button>
+            <Button type="button" onClick={() => { void reload(); void reloadAccess?.(); }}>Refresh status</Button>
             <a href="/app/profile#billing">Return to billing</a>
           </div>
         ) : (
