@@ -1,6 +1,6 @@
-import { Users, CreditCard, UserX, Rows3, ListChecks, FileClock, ChartColumn, UserPlus, CheckCheck } from 'lucide-react';
+import { Users, CreditCard, UserX, Rows3, ListChecks, FileClock, ChartColumn, UserPlus, CheckCheck, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Card, CopyButton, ErrorPanel, LoadingTable, PageTitle, SampleData, Skeleton, StatePanel, StatusBadge } from '../../components/ui';
+import { Card, CopyButton, ErrorPanel, LoadingTable, SampleData, Skeleton, StatePanel, StatusBadge } from '../../components/ui';
 import { useOverview, useOverviewSupplement } from './hooks';
 import { endpointUsesMock } from './mockConfig';
 import './styles/shell-overview.css';
@@ -35,13 +35,14 @@ function TrendLine({ trend }) {
  * @property {string} value
  * @property {string} [detail]
  * @property {boolean} [sample]
+ * @property {boolean} [featured]
  * @property {{label: string, values: number[]}} [trend]
  */
-function Metric({ icon: Icon, label, value, detail, sample = false, trend }) {
-  return <Card className="overview-metric">
+function Metric({ icon: Icon, label, value, detail, sample = false, featured = false, trend }) {
+  return <Card className={featured ? 'overview-metric overview-metric-featured' : 'overview-metric'}>
     <span className="overview-metric-label"><Icon size={17} aria-hidden="true"/>{label}</span>
     <div className="overview-metric-value">
-      <strong className="ledger-total">{value}</strong>
+      <strong>{value}</strong>
       {sample && <SampleData />}
     </div>
     {detail && <small>{detail}</small>}
@@ -64,9 +65,15 @@ function OverviewSkeleton() {
 export function OverviewPage() {
   const overview = useOverview();
   const extra = useOverviewSupplement();
-  if (overview.isLoading) return <><PageTitle title="Overview" /><OverviewSkeleton /></>;
+  const heading = <header className="page-title dashboard-masthead">
+    <div><h1>Overview</h1><p className="muted">Customers, subscriptions, and review activity</p></div>
+    <Link className="button button-secondary dashboard-link" to="/admin/subscriptions">
+      View subscriptions <ArrowRight size={16} aria-hidden="true" />
+    </Link>
+  </header>;
+  if (overview.isLoading) return <>{heading}<OverviewSkeleton /></>;
   if (overview.isError || !overview.data) {
-    return <><PageTitle title="Overview" /><ErrorPanel error={overview.error} retry={() => void overview.refetch()} /></>;
+    return <>{heading}<ErrorPanel error={overview.error} retry={() => void overview.refetch()} /></>;
   }
 
   const data = overview.data;
@@ -76,11 +83,11 @@ export function OverviewPage() {
   const sample = endpointUsesMock('overviewSupplement');
 
   return <>
-    <PageTitle title="Overview" description="Customers, subscriptions, and review activity" />
+    {heading}
     <h2 className="admin-statement-title">Account activity</h2>
     <section className="overview-metric-grid" aria-label="Account and activity totals">
       <Metric icon={Users} label="Users" value={data.users.toLocaleString()} />
-      <Metric icon={CreditCard} label="Paying users" value={data.paying_users.toLocaleString()} />
+      <Metric icon={CreditCard} label="Paying users" value={data.paying_users.toLocaleString()} featured />
       <Metric icon={UserX} label="Suspended users" value={data.suspended_users.toLocaleString()} />
       <Metric icon={Rows3} label="Transactions" value={data.transactions.toLocaleString()} />
       <Metric icon={ListChecks} label="Pending suggestions" value={data.suggestions_pending.toLocaleString()} />
@@ -94,7 +101,7 @@ export function OverviewPage() {
       {extra.isLoading ? <StatePanel kind="loading" title="Loading additional metrics…" />
         : extra.isError ? <ErrorPanel error={extra.error} retry={() => void extra.refetch()} />
         : metrics ? <div className="overview-metric-grid overview-supplement-grid">
-          <Metric icon={ChartColumn} label="Monthly recurring revenue" value={currencyFormat.format(metrics.mrr_cents / 100)} trend={metrics.trends?.mrr} sample={sample} />
+          <Metric icon={ChartColumn} label="Monthly recurring revenue" value={currencyFormat.format(metrics.mrr_cents / 100)} trend={metrics.trends?.mrr} sample={sample} featured />
           <Metric icon={UserPlus} label="Signups this week" value={metrics.signups_this_week.toLocaleString()} trend={metrics.trends?.signups} sample={sample} />
           <Metric icon={CheckCheck} label="Approved without edits" value={`${metrics.ai_accuracy_percentage}%`} detail={`${metrics.accuracy_approved.toLocaleString()} of ${metrics.accuracy_total.toLocaleString()} approvals`} sample={sample} />
         </div> : <StatePanel title="Waiting for the overview metrics API" />}

@@ -36,10 +36,10 @@ function GettingStarted({ imported }) {
       <p role="status">{status}</p>
       {last && <p className="muted">Last successful sync · <time dateTime={last.toISOString()}>{syncDate.format(last)}</time></p>}
       <div>
-        <Link className="customer-ledger-link" to="/app/bank-connections">
+        <Link className="button button-primary" to="/app/bank-connections">
           {connections.length ? 'Manage bank connections' : 'Connect bank'} <ArrowRight size={16} aria-hidden="true"/>
         </Link>
-        <Link to="/app/import"><FileUp size={16} aria-hidden="true"/> Upload a CSV</Link>
+        <Link className="button button-secondary" to="/app/import"><FileUp size={16} aria-hidden="true"/> Upload a CSV</Link>
         {error && <Button type="button" onClick={() => void reload()}>Retry connections</Button>}
       </div>
     </div>
@@ -68,11 +68,13 @@ export default function DashboardPage() {
   const through = data?.period.to < today ? data.period.to : today;
   const newCustomer = !error && data?.state === 'new';
   return <div className="customer-ledger-page customer-books">
-    <header className="page-title">
+    <header className="page-title dashboard-masthead">
       <div><h1>{newCustomer ? `Welcome to Rasin${auth?.user.name ? `, ${auth.user.name}` : ''}` : 'Your books'}</h1>
-        {data && !error && <p className="muted">{newCustomer ? "Let’s get your books started." : `Approved activity · ${data.period.from} through ${through} (UTC)`}</p>}
+        {data && !error && <p className="muted">{newCustomer ? "Let’s get your books started." : <>
+          Approved activity · <time dateTime={data.period.from}>{data.period.from}</time> through <time dateTime={through}>{through}</time> (UTC)
+        </>}</p>}
       </div>
-      {(data || error) && !newCustomer && <Link to="/app/bank-connections"><Landmark size={16} aria-hidden="true"/> Bank connections</Link>}
+      {(data || error) && !newCustomer && <Link className="button button-secondary dashboard-link" to="/app/bank-connections"><Landmark size={16} aria-hidden="true"/> Bank connections</Link>}
     </header>
     <SampleNotice endpoint="dashboard"/>
     <CustomerState loading={loading}/>

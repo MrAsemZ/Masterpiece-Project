@@ -64,7 +64,7 @@
 .overview-metric-grid,
 .overview-ledger-lists {
   display: grid;
-  gap: 16px;
+  gap: clamp(10px, 1.4vw, 16px);
 }
 
 .overview-metric-grid {
@@ -77,10 +77,17 @@
 
 .overview-metric-grid .overview-metric {
   display: flex;
-  min-height: 102px;
+  min-width: 0;
+  min-height: 116px;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
+  padding: clamp(12px, 1.6vw, 22px);
+  background: var(--card);
+}
+
+.overview-metric-grid .overview-metric-featured {
+  background: var(--workspace-feature);
 }
 
 .overview-metric-label,
@@ -94,14 +101,19 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .overview-metric-value strong {
-  color: var(--primary);
-  font-size: 2rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.05;
+  max-width: 100%;
+  color: var(--text);
+  font-family: inherit;
+  font-size: clamp(23px, 2.5vw, 34px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
 }
 
 .overview-trend {
@@ -189,18 +201,9 @@
 }
 
 @media (max-width: 900px) {
-  .overview-metric-value strong {
-    font-size: 1.75rem;
-  }
-
   .overview-ledger-lists {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.admin-shell .overview-metric-grid > .overview-metric {
-  background: var(--card);
-  padding: clamp(14px, 1.6vw, 22px);
-  gap: 12px;
 }
 .overview-metric-label {
   display: inline-flex;
@@ -214,10 +217,8 @@
 .overview-metric:nth-child(2) svg, .overview-supplement-grid svg { color: var(--viz-teal); }
 .overview-metric:nth-child(3) svg { color: var(--viz-coral); }
 .overview-metric:nth-child(5) svg, .overview-supplement-grid .overview-metric:nth-child(3) svg { color: var(--viz-violet); }
-.admin-shell .overview-metric-value strong { max-width: 100%; overflow-wrap: anywhere; }
 .admin-shell .admin-statement-title { font-size: clamp(23px,2vw,28px); }
 @media (max-width: 460px) {
-  .admin-shell .overview-metric-grid > .overview-metric { padding: 12px 10px; }
   .overview-metric-label { font-size: 13px; gap: 6px; }
 }
 
@@ -231,8 +232,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .overview-metric-grid .overview-metric {
-    padding: 12px;
+  .overview-metric-grid:not(.overview-supplement-grid) .overview-metric {
+    min-height: 88px;
   }
 
   .overview-section-heading {

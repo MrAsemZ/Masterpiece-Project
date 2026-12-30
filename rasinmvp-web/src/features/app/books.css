@@ -12,7 +12,8 @@
   font-weight: 600;
 }
 .customer-books > .page-title a { font-size: 14px; }
-.customer-books .books-overview { gap: 24px; }
+.customer-books > .page-title time { white-space: nowrap; }
+.customer-books .books-overview { gap: clamp(14px, 2cqi, 24px); }
 .customer-books h2 { font: 600 clamp(23px, 2.8cqi, 28px)/1.1 var(--display); letter-spacing: -.035em; }
 .books-refresh {
   display: flex;
@@ -25,20 +26,25 @@
   color: var(--attention-ink);
 }
 .books-refresh p { flex: 1 1 15em; }
-.books-start, .books-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-.books-start-first, .books-next { display: grid; align-content: start; gap: 16px; padding: clamp(16px, 3cqi, 32px); }
-.books-start-first { border-block: 2px solid var(--primary); background: var(--green-tint); }
+.books-start, .books-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(14px, 2cqi, 24px); }
+.customer-books :is(.books-start-first, .books-next, .books-queue, .month-statement, .dash-recent, .books-tax) {
+  padding: clamp(14px, 2.2cqi, 24px);
+  border: 1px solid var(--ledger-rule);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.books-start-first, .books-next { display: grid; align-content: start; gap: 16px; }
+.customer-books .books-start-first { border-inline-start: 3px solid var(--primary); background: var(--workspace-feature); }
 .books-start-first > svg { color: var(--viz-teal); }
 .books-start-first h2 { font-size: clamp(28px, 4cqi, 42px); }
-.books-start-first > div { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.books-next { padding-inline: 0; }
+.books-start-first > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .books-next > div { display: flex; gap: 12px; border-top: 1px solid var(--ledger-rule); padding-top: 16px; }
 .books-next svg { flex-shrink: 0; color: var(--viz-violet); }
 .books-next > div:nth-of-type(2) svg { color: var(--viz-blue); }
 .books-next h3 { font-size: 16px; }
 .books-next p { font-size: 14px; color: var(--muted); }
 
-.books-figures { display: grid; gap: 8px; padding-block: 14px; border-block: 1.5px solid var(--text); }
+.books-figures { display: grid; gap: clamp(8px, 1.4cqi, 16px); }
 .books-figures > div, .books-purchase > div, .month-heading {
   display: flex;
   align-items: center;
@@ -46,7 +52,14 @@
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.books-figures > div { min-width: 0; }
+.books-figures > div {
+  min-width: 0;
+  padding: clamp(12px, 2cqi, 22px);
+  border: 1px solid var(--ledger-rule);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.books-figures > div:last-child { background: var(--workspace-feature); }
 .books-figures span { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .books-figures svg { color: var(--viz-teal); }
 .books-figures > div:nth-child(2) svg { color: var(--viz-coral); }
@@ -55,20 +68,16 @@
   width: fit-content;
   max-width: 100%;
   margin-left: auto;
-  font: 600 clamp(20px, 4cqi, 36px)/1.24 var(--display);
-  font-variant-numeric: tabular-nums;
+  font-size: clamp(20px, 3.4cqi, 34px);
+  font-weight: 650;
+  line-height: 1.2;
   letter-spacing: -.035em;
 }
-.books-figures > div:last-child strong { border-bottom: 4px double var(--text); }
 
 .books-queue {
   display: grid;
   align-content: start;
   gap: 12px;
-  padding: clamp(16px, 2.2cqi, 24px);
-  background: var(--card);
-  border: 1px solid var(--ledger-rule);
-  border-radius: 5px;
 }
 .books-queue-count, .books-purchase small { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .books-queue-count { color: var(--muted); }
@@ -87,6 +96,7 @@
 .customer-books .statement-status.pending { color: var(--attention-ink); background: var(--accent-tint); }
 .customer-books .statement-status { width: fit-content; max-width: 100%; }
 .customer-books .dash-recent :is(th, td) { white-space: normal; }
+.customer-books .dash-recent th { background: var(--table-heading); }
 .customer-books .dash-recent .number { font-weight: 600; }
 
 .month-statement { min-width: 0; }
@@ -151,7 +161,7 @@
 .month-mark.loss { top: var(--baseline); min-height: 1px; border-radius: 0 0 4px 4px; transform-origin: top; }
 .month-mark.zero, .month-mark.missing { top: var(--baseline); translate: -50% -50%; width: 12px; }
 .month-mark.zero { min-height: 12px; }
-.month-mark.missing { width: 20px; box-shadow: 0 1px var(--bg); background: var(--bg); }
+.month-mark.missing { width: 20px; box-shadow: 0 1px var(--card); background: var(--card); }
 #month-keys { margin-block: 8px; }
 .month-history {
   display: flex;
@@ -174,18 +184,20 @@
 }
 @container books (min-width: 460px) {
   .books-figures[data-size="small"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .books-figures[data-size="small"] > div { display: grid; justify-content: start; padding-inline: 1.5cqi; border-left: 1px solid var(--ledger-rule); }
+  .books-figures[data-size="small"] > div { display: grid; justify-items: start; gap: 10px; }
+  .books-figures[data-size="small"] strong { margin-left: 0; }
 }
 @container books (min-width: 650px) {
   .books-figures[data-size="medium"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .books-figures[data-size="medium"] > div { display: grid; justify-content: start; padding-inline: 1.5cqi; border-left: 1px solid var(--ledger-rule); }
-  .books-figures[data-size="medium"] strong { font-size: clamp(21px, 2.9cqi, 34px); }
+  .books-figures[data-size="medium"] > div { display: grid; justify-items: start; gap: 10px; }
+  .books-figures[data-size="medium"] strong { margin-left: 0; font-size: clamp(21px, 2.9cqi, 34px); }
 }
-.customer-books .books-figures > div:first-child { border-left: 0; padding-left: 0; }
 @container books (min-width: 700px) {
-  .books-detail, .books-start { grid-template-columns: minmax(0, 1fr) minmax(270px, 34%); gap: 3cqi; }
-  .books-queue { grid-area: 1 / 2; align-self: start; }
-  .month-statement { grid-area: 1 / 1; }
+  .books-start { grid-template-columns: minmax(0, 1fr) minmax(270px, 34%); }
+}
+@container books (min-width: 820px) {
+  .books-detail { grid-template-columns: minmax(230px, 29%) minmax(0, 1fr); }
+  .books-detail > .books-queue { align-self: start; }
 }
 :root[data-motion="full"] .month-mark:is(.gain, .loss) { animation: month-rise 200ms ease-out; }
 :root[data-motion="full"] .month-column { transition: background-color 160ms ease-out; }

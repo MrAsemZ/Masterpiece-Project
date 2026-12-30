@@ -636,3 +636,19 @@ The focused API suite passed 65 tests and 648 assertions. The local unauthentica
 
 Build reported `✓ built in 584ms` and lint exited 0 without diagnostics. Browser checks passed at 390, 768, and 1440 px, including the desktop dark theme. The complete book photo fit in the initial 390 px view. The sample category could be changed with the keyboard and approved to produce a balanced entry. Pricing, FAQ, and sign-up navigation worked. Temporary browsers closed. The flag and seal were generated with the built-in image tool and exported as transparent WebP files.
 
+## Dollar-green customer workspace and Admin
+
+- `src/workspace-currency.css` shares the light and dark paper colors, navigation, and decorative dashboard headers. Higher contrast suppresses stippling.
+- `src/main.jsx` loads the workspace styles.
+- `src/features/app/CustomerLayout.jsx` scopes the palette to the customer workspace.
+- `src/features/admin/AdminLayout.jsx` scopes the palette to Admin.
+- `src/features/theme/Appearance.jsx` lets the phone toolbar hide the visible Appearance label while keeping its accessible name.
+- `src/features/app/DashboardPage.jsx` styles the dashboard heading and new-customer import options.
+- `src/features/app/books.css` separates totals, review, chart, and transaction details into solid panels.
+- `src/features/admin/OverviewPage.jsx` highlights paying users and recurring revenue and links to Subscriptions.
+- `src/features/admin/styles/shell-overview.css` spaces and aligns Admin metric cards across viewport sizes.
+- `src/ledger.css` drops the superseded Admin overview strip styles.
+- `DESIGN.md` records the shared workspace palette and legibility rules.
+
+Build reported `✓ built in 871ms` and lint exited 0 without diagnostics. Edge checks passed on both dashboards at 390 and 1440 px in light mode and 768 px in dark mode. The 390 px customer cases also covered onboarding and higher contrast. Fixture GET requests to the dashboard, transactions, overview, and subscription routes returned 200. Pointer clicks pinned the exact chart amount, opened the signed monthly figures table, and opened the Admin subscription report. Figures, charts, and tables had solid surfaces. The temporary Edge browser closed after verification. The checks used synthetic data and made no database requests.
+
