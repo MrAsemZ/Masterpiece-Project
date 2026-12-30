@@ -72,7 +72,7 @@ export default function CustomerLayout() {
   </nav>;
   const brand = <NavLink to="/app" className="brand"><LedgerMark size={27}/>Rasin</NavLink>;
   const business = auth.user.business_name || auth.user.name;
-  return <div className="customer-shell">
+  return <div className="customer-shell currency-workspace">
     <a className="customer-skip" href="#customer-main">Skip to content</a>
     <aside className="customer-sidebar">{brand}{nav}<div className="customer-sidebar-footer">{account}</div></aside>
     <main className="customer-main" id="customer-main">

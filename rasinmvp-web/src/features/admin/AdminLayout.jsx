@@ -128,7 +128,7 @@ export default function AdminLayout() {
     onDensityChange={setCompact}
     shortcuts={shortcutRegistry}
   />;
-  return <div className="admin-shell">
+  return <div className="admin-shell currency-workspace">
     {mobile ? <header className="mobile-bar">
       <LedgerBrand />
       <div className="mobile-header-actions">
