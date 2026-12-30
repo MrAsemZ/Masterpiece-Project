@@ -219,3 +219,35 @@
     width: 100%;
   }
 }
+.subscription-report {
+  margin-bottom: 24px;
+}
+
+.subscription-report-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 12px;
+}
+
+.subscription-report-heading h2 {
+  margin: 0 0 4px;
+}
+
+.subscription-report-heading label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.subscription-report :is(dl, dd) {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .subscription-report .metric-grid {
+    grid-template-columns: 1fr;
+  }
+}

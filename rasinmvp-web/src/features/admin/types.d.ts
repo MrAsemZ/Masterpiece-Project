@@ -167,9 +167,24 @@ export interface SubscriptionSummary {
   user_name: string;
   email: string;
   plan: string;
-  status: 'trial' | 'active' | 'past_due' | 'cancelled';
-  amount_cents: number;
+  status: 'trial' | 'active' | 'past_due' | 'cancelled' | 'incomplete' | 'paused' | 'unpaid';
+  amount_cents: number | null;
   current_period_end: string | null;
   [key: string]: unknown;
 }
-export interface SubscriptionsResponse { data: SubscriptionSummary[]; total: number }
+export interface SubscriptionPaymentsReport {
+  month: string;
+  mode: 'sandbox' | 'live';
+  currency: 'USD';
+  payments_received_cents: number;
+  active_monthly: number;
+  active_yearly: number;
+}
+
+export interface SubscriptionsResponse {
+  data: SubscriptionSummary[];
+  total: number;
+  current_page?: number;
+  last_page?: number;
+  report?: SubscriptionPaymentsReport | null;
+}

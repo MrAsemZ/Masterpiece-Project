@@ -36,9 +36,14 @@ export const adminApi = {
     if (endpointUsesMock('accuracy')) return accuracyMock;
     return (await api.get('/api/admin/ai-accuracy')).data;
   },
-  subscriptions: async () => {
+  subscriptions: async (month, page) => {
     if (endpointUsesMock('subscriptions')) return subscriptionsMock;
-    return (await api.get(MOCK_ENDPOINTS.subscriptions.path)).data;
+    try {
+      return (await api.get(MOCK_ENDPOINTS.subscriptions.path, { params: { month, page } })).data;
+    } catch (error) {
+      if (error.response?.status === 404) return null;
+      throw error;
+    }
   },
   supportReports: async (params, signal) => (await api.get('/api/admin/support-reports', { params, signal })).data,
   supportReport: async (id, signal) => (await api.get(`/api/admin/support-reports/${encodeURIComponent(id)}`, { signal })).data,

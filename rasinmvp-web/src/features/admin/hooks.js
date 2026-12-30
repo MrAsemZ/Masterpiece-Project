@@ -22,7 +22,7 @@ export const adminKeys = {
   user: (id, page = 1) => ['admin', 'user', id, page],
   audit: (params) => ['admin', 'audit', params],
   accuracy: ['admin', 'accuracy'],
-  subscriptions: ['admin', 'subscriptions'],
+  subscriptions: (month, page) => ['admin', 'subscriptions', month, page],
 };
 
 export function useOverview() { return useQueryWrapper(adminKeys.overview, adminApi.overview); }
@@ -39,7 +39,9 @@ export function useAuditLog(params) {
   return useQueryWrapper(adminKeys.audit(params), () => adminApi.auditLog(params));
 }
 export function useAiAccuracy() { return useQueryWrapper(adminKeys.accuracy, adminApi.accuracy); }
-export function useSubscriptions() { return useQueryWrapper(adminKeys.subscriptions, adminApi.subscriptions); }
+export function useSubscriptions(month, page) {
+  return useQueryWrapper(adminKeys.subscriptions(month, page), () => adminApi.subscriptions(month, page), { retry: false });
+}
 
 // User-detail tabs intentionally own their selectors; each can later switch to a separate endpoint.
 function useUserDetail(id, page = 1) { return useAdminUser(id, page); }

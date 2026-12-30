@@ -596,3 +596,33 @@ The production build reported `✓ built in 807ms` and lint exited 0 without dia
 
 Build reported `✓ built in 628ms`. Lint exited 0 without diagnostics. The focused API suite passed 63 tests and 618 assertions. In a disposable browser, both buttons returned HTTP `200` and opened the correct hosted Stripe page. Stripe recorded the unpaid $25 monthly page as expired and the $300 yearly page as open after the switch. The earlier paid subscription missing from the local workspace was synced from Stripe and verified as active with its paid invoice. The sync did not create another payment.
 
+## MVP subscription reporting and billing lifecycle
+
+- `src/features/admin/SubscriptionsPage.jsx` adds the payment month, payments received, and current monthly and yearly subscriber counts. The page shows unavailable when totals are missing.
+- `src/features/admin/api.js` and `hooks.js` request the selected UTC month and handle a missing reporting route.
+- `src/features/admin/mockConfig.js` switches the Subscriptions screen to the real endpoint.
+- `src/features/admin/types.d.ts` defines the proposed report fields.
+- `src/features/admin/styles/audit.css` lets the controls and total cards fit phones and desktops.
+- `../docs/rasin-mvp-support-billing-design.md` records the proposed contract and defers refunds, credits, and taxes. The owner’s Admin endpoint is still required for actual figures.
+
+Real Stripe Sandbox test clocks verified a successful renewal, a declined renewal, and cancellation at the end of the term. Stripe objects passed through locally signed requests to disposable Laravel. Rasin kept access through a scheduled cancellation, locked at the paid-period boundary, and restored access after a paid renewal. A declined renewal stayed locked.
+
+Build reported `✓ built in 694ms`. Lint exited 0 without diagnostics. Browser checks at 390 and 1440 px verified the actual Laravel `404` fallback, rendered a stubbed API response, and selected another UTC month to verify the request and reported zero. The temporary browser and all SQLite fixtures closed.
+
+## Admin subscriptions connected to Stripe records
+
+- `../api/routes/api.php` registers `GET /api/admin/subscriptions` for admins.
+- `../api/app/Http/Controllers/Admin/AdminSubscriptionsController.php` returns the paged list and report.
+- `../api/app/Http/Requests/Admin/SubscriptionsIndexRequest.php` validates the UTC month and page.
+- `../api/app/Http/Resources/Admin/SubscriptionResource.php` shapes the customer and plan fields.
+- `../api/app/Services/Billing/SubscriptionReport.php` sums reconciled paid invoice amounts for the month and counts current paid subscribers by plan.
+- `../api/app/Services/Billing/PaidAccess.php` shares its coverage query with Admin reporting.
+- `../api/app/Models/StripeInvoice.php` shares the paid USD invoice filter.
+- `../api/tests/Feature/AdminSubscriptionsTest.php` verifies Admin access, validation, UTC boundaries, expired coverage, and subscriber counts.
+- `src/features/admin/api.js` and `hooks.js` send the month and page to the real API.
+- `src/features/admin/SubscriptionsPage.jsx` displays the three report values and paginates the plan list.
+- `src/features/admin/types.d.ts` describes paged results and missing plan prices.
+- `../docs/rasin-mvp-support-billing-design.md` records the implemented contract.
+
+The focused API suite passed 65 tests and 648 assertions. The local unauthenticated HTTP request returned `401`. Stripe Sandbox paid $25 monthly and $300 yearly test invoices. Disposable Laravel reconciled them through locally signed requests, and the Admin browser displayed $325 received and one active subscriber on each plan. The prior UTC month showed $0 with both current subscribers still counted. The browser passed at 1440 and 390 px and closed with its SQLite fixture. Lint exited 0 without diagnostics. Build reported `✓ built in 840ms`.
+

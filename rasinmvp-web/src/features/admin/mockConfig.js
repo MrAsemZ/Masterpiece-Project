@@ -2,7 +2,7 @@
 export const MOCK_ENDPOINTS = {
   overview: { method: 'GET', path: '/api/admin/overview', mock: false },
   overviewSupplement: { method: 'GET', path: '/api/admin/overview-metrics', mock: false },
-  subscriptions: { method: 'GET', path: '/api/admin/subscriptions', mock: true },
+  subscriptions: { method: 'GET', path: '/api/admin/subscriptions', mock: false },
   users: { method: 'GET', path: '/api/admin/users', mock: false },
   auditLog: { method: 'GET', path: '/api/admin/audit-log', mock: false },
   accuracy: { method: 'GET', path: '/api/admin/ai-accuracy', mock: false },
