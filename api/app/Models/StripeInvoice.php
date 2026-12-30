@@ -19,6 +19,8 @@ class StripeInvoice extends Model
         'invoice_pdf',
         'issued_at',
         'paid_at',
+        'coverage_start',
+        'coverage_end',
     ];
 
     protected function casts(): array
@@ -28,6 +30,8 @@ class StripeInvoice extends Model
             'amount_cents' => 'integer',
             'issued_at' => 'datetime',
             'paid_at' => 'datetime',
+            'coverage_start' => 'datetime',
+            'coverage_end' => 'datetime',
         ];
     }
 

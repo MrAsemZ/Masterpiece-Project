@@ -9,11 +9,12 @@ use App\Services\CustomCategoryCreator;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class CustomerFollowupApiTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     public function test_merchant_rules_override_keywords_only_for_the_owner_on_later_imports(): void
     {

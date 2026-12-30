@@ -6,11 +6,12 @@ use App\Models\Account;
 use App\Models\User;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class AccountHierarchyTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     public function test_expense_accounts_can_nest_move_to_root_and_keep_their_identity(): void
     {

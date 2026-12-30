@@ -165,6 +165,7 @@ class StripeWebhookTest extends TestCase
 
     public function test_yearly_payment_is_shown_after_the_paid_invoice_is_reconciled(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-02 UTC'));
         $yearly = ['items' => ['data' => [[
             'price' => ['id' => 'price_test_yearly'],
             'current_period_start' => strtotime('2027-01-01 UTC'),
@@ -176,12 +177,15 @@ class StripeWebhookTest extends TestCase
             ->assertJsonPath('checkout_configured', true)->assertJsonPath('plans.monthly.amount_cents', 2500)
             ->assertJsonPath('subscription.interval', 'year')->assertJsonPath('subscription.amount_cents', 30000)
             ->assertJsonPath('payment_recorded', false);
+        $this->getJson('/api/paid-access')->assertOk()->assertJsonPath('state', 'locked');
 
-        $this->invoice('paid', 30000);
+        $this->invoice('paid', 30000, 'price_test_yearly');
         $this->subscription($yearly);
         $this->sendEvent('invoice.paid', ['object' => 'invoice', 'id' => 'in_one'], 'evt_yearly_paid')->assertOk();
         $this->getJson('/api/billing')->assertOk()->assertJsonPath('payment_recorded', true)
             ->assertJsonPath('invoices.data.0.amount_cents', 30000);
+        $this->getJson('/api/paid-access')->assertJsonPath('state', 'active')
+            ->assertJsonPath('paid_until', '2028-01-01T00:00:00.000000Z');
     }
 
     public function test_unrelated_customers_prices_and_metadata_cannot_grant_a_subscription(): void
@@ -197,6 +201,24 @@ class StripeWebhookTest extends TestCase
             $this->sendEvent(id: 'evt_mismatch'.$i)->assertOk();
         }
         $this->assertDatabaseCount('stripe_subscriptions', 0);
+    }
+
+    public function test_resending_a_pre_coverage_paid_event_verifies_the_invoice_window(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-02 UTC'));
+        $invoice = ['object' => 'invoice', 'id' => 'in_one'];
+        $this->invoice('paid', 2500);
+        $this->subscription();
+        $this->sendEvent('invoice.paid', $invoice, 'evt_previous_payment')->assertOk();
+        $this->actingAs($this->customer)->getJson('/api/paid-access')->assertJsonPath('state', 'locked');
+
+        $this->invoice('paid', 2500, 'price_test_monthly');
+        $this->subscription();
+        $this->sendEvent('invoice.paid', $invoice, 'evt_previous_payment')->assertOk();
+        $this->sendEvent('invoice.paid', $invoice, 'evt_previous_payment')->assertOk();
+        $this->getJson('/api/paid-access')->assertJsonPath('state', 'active');
+        $this->assertDatabaseCount('stripe_webhook_events', 1);
+        $this->assertDatabaseCount('stripe_invoices', 1);
     }
 
     private function sendEvent(
@@ -234,7 +256,7 @@ class StripeWebhookTest extends TestCase
         ]);
     }
 
-    private function invoice(string $status, int $amount = 1999): void
+    private function invoice(string $status, int $amount = 1999, ?string $price = null): void
     {
         $this->reply('GET /v1/invoices/in_one', [
             'id' => 'in_one', 'object' => 'invoice', 'customer' => 'cus_one', 'livemode' => false,
@@ -243,6 +265,15 @@ class StripeWebhookTest extends TestCase
             'currency' => 'usd', 'status' => $status, 'created' => strtotime('2027-01-01 UTC'),
             'hosted_invoice_url' => 'https://invoice.stripe.com/i/test',
             'status_transitions' => ['paid_at' => $status === 'paid' ? strtotime('2027-01-01 UTC') : null],
+            'lines' => ['data' => $price ? [[
+                'amount' => $amount,
+                'parent' => ['subscription_item_details' => ['subscription' => 'sub_one', 'proration' => false]],
+                'pricing' => ['price_details' => ['price' => $price]],
+                'period' => [
+                    'start' => strtotime('2027-01-01 UTC'),
+                    'end' => strtotime($price === 'price_test_yearly' ? '2028-01-01 UTC' : '2027-02-01 UTC'),
+                ],
+            ]] : []],
         ]);
     }
 }

@@ -60,11 +60,18 @@ All amounts are integer cents, with signed transaction amounts. Dates use `YYYY-
 | Profile change password | `PUT /user/password` (Fortify) | `current_password`, `password`, `password_confirmation` | `200` with empty body for JSON clients | Write | `422` for incorrect current password or failed validation |
 | Profile read-only tax profile | `GET /api/tax-estimate` **Owner calculation** | Optional `year` | `200 TaxEstimateResponse.profile` with filing status and federal scope | Session | Common |
 | Billing plan and invoices | `GET /api/billing` | Optional `page` and `per_page` (1–100, default 25) | `200 BillingResponse` with monthly and yearly plan choices, Checkout readiness, nullable subscription, a paid-invoice indicator, and paged invoices | Session | `422` invalid page, `503` billing unavailable |
+| Paid workspace access | `GET /api/paid-access` | None | `200 PaidAccessResponse` with `state` (`locked`, `active`, `expired`, or `unavailable`), `paid_until` (ISO 8601 or null) and `checked_at` (server timestamp) | Customer session | Common |
 | Billing subscribe | `POST /api/billing/checkout` | `plan=monthly\|yearly`. The server selects the user and Stripe Price ID. | `200 BillingCheckoutResponse` with a Stripe Checkout URL | Write | `409` existing subscription, different open Checkout, or awaiting confirmation, `422` invalid plan, `503` configuration, price or provider error |
 | Billing manage payment method or cancel subscription | `POST /api/billing/portal` | None | `201 BillingPortalResponse` with a Stripe portal URL | Write | `409` when a billing profile is unavailable, `503` billing unavailable |
 | Billing view receipt | `GET /api/billing/invoices/{invoice}/receipt` | Own paid invoice ID | `302` to the Stripe hosted invoice | Session, no impersonation | `403` impersonation, `404` other customer or unpaid, `503` receipt unavailable |
 | Stripe Sandbox delivery | `POST /api/billing/webhook/stripe` | Raw Stripe snapshot event and `Stripe-Signature` header | `200` with `received: true` for processed, duplicate and unrelated events | Signed by Stripe, no user session needed | `400` invalid signature or live event, `503` missing configuration or provider failure |
 | Help and CSV template | None | Static app help and downloadable CSV template | No API response required | App navigation | None |
+
+## Paid workspace access
+
+Customers can browse after signup and after expiration. Billing, support, profile updates, bank disconnect, and reads of existing records remain available. Imports, new bank connections and syncs, AI questions and suggestions, review actions, bookkeeping account and rule edits, and recording tax payments require current paid coverage. Protected endpoints return HTTP `402` with `code: paid_access_required` when locked or expired, or `503` with the same code if access records are unavailable.
+
+The server uses the recurring line's coverage dates from a confirmed paid Stripe invoice. A scheduled cancellation keeps access through the paid period. A failed renewal does not extend that period. Background sync, suggestions, and auto-approval also check coverage when they run.
 
 ## Owner-owned calculations and posting
 

@@ -11,11 +11,12 @@ use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class PlaidSandboxTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     protected function setUp(): void
     {

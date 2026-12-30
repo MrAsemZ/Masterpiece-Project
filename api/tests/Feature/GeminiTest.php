@@ -17,11 +17,12 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class GeminiTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     private User $customer;
 

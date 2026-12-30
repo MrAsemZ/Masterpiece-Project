@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\PlaidConnection;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Billing\PaidAccess;
 use App\Services\Categorization\MerchantRules;
 use App\Services\Categorization\TransactionSuggestion;
 use App\Services\Review\PurchaseAutoApproval;
@@ -19,12 +20,16 @@ class PlaidSync
         private TransactionSuggestion $suggestions,
         private MerchantRules $rules,
         private PurchaseAutoApproval $automation,
+        private PaidAccess $access,
     ) {}
 
     public function run(int $connectionId): void
     {
         $connection = PlaidConnection::with('user')->find($connectionId);
         if (! $connection || $connection->status === 'disconnected' || $connection->user->is_admin || $connection->user->status !== 'active') {
+            return;
+        }
+        if (! $this->access->allows($connection->user_id)) {
             return;
         }
 
@@ -44,7 +49,7 @@ class PlaidSync
         DB::transaction(function () use ($connection, $delta): void {
             $owner = User::query()->lockForUpdate()->findOrFail($connection->user_id);
             $current = PlaidConnection::query()->lockForUpdate()->findOrFail($connection->id);
-            if ($current->status === 'disconnected' || $owner->is_admin || $owner->status !== 'active') {
+            if ($current->status === 'disconnected' || $owner->is_admin || $owner->status !== 'active' || ! $this->access->allows($owner->id)) {
                 return;
             }
             if ($current->cursor !== $connection->cursor) {

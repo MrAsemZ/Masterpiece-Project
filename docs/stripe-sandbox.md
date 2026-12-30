@@ -6,7 +6,7 @@ The customer opens Profile → Billing, uses Stripe-hosted Checkout and returns 
 
 1. Use the same Stripe Sandbox for the API key, two recurring prices, CLI login and [customer portal settings](https://docs.stripe.com/customer-management/integrate-customer-portal). Enable payment method updates and cancellation there. Create active licensed USD Stripe Prices for $25 per month and $300 per year. Both charge for one unit.
 2. Keep `STRIPE_SECRET_KEY`, `STRIPE_MONTHLY_PRICE_ID`, `STRIPE_YEARLY_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET` in `api/.env`. Keep `STRIPE_PRICE_ID` set to the optional legacy $19.99 monthly Price ID if older subscriptions need reconciliation. All configured Price IDs must be distinct. Hosted Checkout needs no front-end Stripe key. Keep the return origin at `http://localhost:5173`.
-3. With the owner's approval, apply only the five pending Stripe migrations to the local development database. Check migration status first. The four December 7 files create customers, subscriptions, invoices and delivery records. The December 11 file adds the unique customer mapping, current Checkout session and masked card fields. No reset or seeding is needed.
+3. With the owner's approval, check migration status and apply the pending Stripe migrations to the local development database. The four December 7 files create customers, subscriptions, invoices and delivery records. The December 11 file adds the unique customer mapping, current Checkout session and masked card fields. `2026_12_28_000003_add_paid_coverage_to_stripe_invoices.php` adds verified service dates for paid access. No reset or seeding is needed.
 4. [Install the Stripe CLI](https://docs.stripe.com/cli/install) if it is missing. Open a new terminal and run the following commands. Choose the Sandbox when signing in.
 
 ```powershell
@@ -21,9 +21,11 @@ stripe listen --all-snapshot --forward-to http://localhost:8000/api/billing/webh
 
 - Cancel Checkout, then retry the same plan. An open session should reopen. If a customer selects a different plan while Checkout is open, the API asks them to finish or wait for the existing session to expire. Use separate Sandbox customers to check both plans without interfering with an existing subscription.
 - Complete a test payment. The profile may briefly show **Pending confirmation**. Check for a successful delivery in the CLI, an active plan, a next charge date, and a paid invoice with **View receipt**.
+- Before payment, open Import, Review Queue and AI Assistant to confirm their actions are locked and existing records remain visible. After Stripe confirms a paid invoice, reopen those pages. For expiry and renewal, use a disposable Sandbox account and the [Stripe billing simulation tools](https://docs.stripe.com/billing/testing/test-clocks). Confirm actions lock when the paid period ends and unlock after a successful renewal. Jobs skipped while locked do not replay automatically.
 - Open **Manage billing**. Update the payment method, then schedule cancellation. Refresh after delivery and verify the masked card and the plan end date. An ended plan can subscribe again.
 - A second customer cannot read the first customer's invoice. Admin and older impersonation sessions cannot open customer billing.
 - If a return stays pending, check that the listener targets this API and the same Sandbox, that Laravel loaded its current signing secret, and that the Stripe migrations are applied. A generic CLI sample event lacks the customer mapping and subscription metadata from Rasin Checkout.
+- For an invoice recorded before the coverage migration, resend the original signed `invoice.paid` or `invoice.payment_succeeded` event through Stripe if it is still available. Laravel retrieves and verifies the Stripe invoice again. A paid invoice without verified service dates cannot grant access.
 
 ## Code map
 

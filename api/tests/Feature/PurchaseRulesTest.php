@@ -9,11 +9,12 @@ use App\Services\Review\PurchaseAutoApproval;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class PurchaseRulesTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     private User $owner;
     private Category $meals;

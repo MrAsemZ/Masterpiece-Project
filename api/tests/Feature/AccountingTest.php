@@ -23,11 +23,12 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class AccountingTest extends TestCase
 {
-    use DatabaseTransactions;
+    use DatabaseTransactions, WithPaidBookkeeping;
 
     private User $customer;
     private Account $bank;

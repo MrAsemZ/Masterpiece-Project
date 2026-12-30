@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Services\Billing\PaidAccess;
 use App\Services\Categorization\GeminiCategorizer;
 use App\Services\Categorization\SuggestionProgress;
 use App\Services\Review\ReviewRevision;
@@ -41,6 +42,12 @@ class SuggestWithGemini implements ShouldQueue
 
     public function handle(GeminiCategorizer $categorizer): void
     {
+        $access = app(PaidAccess::class);
+        if (! $access->allows($this->userId)) {
+            SuggestionProgress::record($this->userId, [$this->transactionId], 'manual');
+
+            return;
+        }
         if (! $categorizer->enabled()) {
             SuggestionProgress::record($this->userId, [$this->transactionId], 'unavailable');
 
@@ -57,6 +64,11 @@ class SuggestWithGemini implements ShouldQueue
 
         SuggestionProgress::record($this->userId, [$this->transactionId], 'running');
         $answer = $categorizer->suggest($snapshot);
+        if (! $access->allows($this->userId)) {
+            SuggestionProgress::record($this->userId, [$this->transactionId], 'manual');
+
+            return;
+        }
         if ($answer !== null && $this->keywordCategory !== null && (int) $answer['suggested_category_id'] !== $this->keywordCategory) {
             return;
         }

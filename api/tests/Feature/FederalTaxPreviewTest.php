@@ -13,11 +13,12 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 final class FederalTaxPreviewTest extends TestCase
 {
-    use DatabaseTransactions;
+    use DatabaseTransactions, WithPaidBookkeeping;
 
     private const QUERY = '?year=2026&scenario=single_business_2026';
 

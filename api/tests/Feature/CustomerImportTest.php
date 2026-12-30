@@ -7,11 +7,12 @@ use App\Models\User;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class CustomerImportTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     public function test_partial_import_deduplicates_reuploads_and_audits_each_created_record_once(): void
     {

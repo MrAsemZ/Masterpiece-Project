@@ -29,7 +29,17 @@ class StripeReconciler
         try {
             DB::transaction(function () use ($customerId, $event, $object) {
                 $customer = StripeCustomer::where('stripe_customer_id', $customerId)->lockForUpdate()->first();
-                if (! $customer || StripeWebhookEvent::isProcessed($event->id)) {
+                if (! $customer) {
+                    return;
+                }
+                if (StripeWebhookEvent::isProcessed($event->id)) {
+                    if (in_array($event->type, ['invoice.paid', 'invoice.payment_succeeded'], true)
+                        && StripeInvoice::query()->where('stripe_invoice_id', $object->id)
+                            ->where('user_id', $customer->user_id)->where('stripe_customer_id', $customerId)
+                            ->where('status', 'paid')->where('amount_cents', '>', 0)->whereNull('coverage_end')->exists()) {
+                        $this->invoice($customer, $object->id);
+                    }
+
                     return;
                 }
 
@@ -138,7 +148,36 @@ class StripeReconciler
             'issued_at' => $this->date($remote->status_transitions->finalized_at ?? $remote->created),
             'paid_at' => $this->date($remote->status_transitions->paid_at ?? null),
         ]);
-        $this->save($local, 'billing.invoice_updated', ['status', 'amount_cents', 'paid_at']);
+        [$start, $end] = $this->coverage($remote, $subscriptionId);
+        $local->fill(['coverage_start' => $start, 'coverage_end' => $end]);
+        $this->save($local, 'billing.invoice_updated', ['status', 'amount_cents', 'paid_at', 'coverage_end']);
+    }
+
+    // Use the recurring subscription line's service period instead of the invoice's overall dates.
+    // A renewal can advance the subscription dates before its invoice has actually been paid.
+    private function coverage(\Stripe\Invoice $invoice, string $subscriptionId): array
+    {
+        if ($invoice->status !== 'paid' || $invoice->amount_paid <= 0 || ($invoice->paid_out_of_band ?? false)
+            || ($invoice->lines->has_more ?? false)) {
+            return [null, null];
+        }
+
+        $periods = [];
+        foreach ($invoice->lines->data ?? [] as $line) {
+            $details = $line->parent->subscription_item_details ?? null;
+            $priceId = $line->pricing->price_details->price ?? $line->price->id ?? null;
+            $lineSubscription = $details->subscription ?? $line->subscription ?? null;
+            $start = $line->period->start ?? null;
+            $end = $line->period->end ?? null;
+            if ($lineSubscription !== $subscriptionId || ($details->proration ?? $line->proration ?? false)
+                || ($line->amount ?? 0) <= 0 || ! is_string($priceId) || BillingPlans::forPrice($priceId) === null
+                || ! is_int($start) || ! is_int($end) || $start >= $end) {
+                continue;
+            }
+            $periods[] = [$this->date($start), $this->date($end)];
+        }
+
+        return count($periods) === 1 ? $periods[0] : [null, null];
     }
 
     private function save(StripeSubscription|StripeInvoice $record, string $action, array $fields): void

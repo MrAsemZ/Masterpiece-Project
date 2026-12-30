@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Services\Billing\PaidAccess;
 use App\Services\Review\PurchaseAutoApproval;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -16,7 +17,11 @@ class ApplyPurchaseRules implements ShouldQueue
 
     public function handle(PurchaseAutoApproval $automation): void
     {
+        $access = app(PaidAccess::class);
         foreach ($this->purchaseIds as $id) {
+            if (! $access->allows($this->ownerId)) {
+                return;
+            }
             $automation->apply($this->ownerId, $id, $this->afterAi);
         }
     }

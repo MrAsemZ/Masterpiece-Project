@@ -10,11 +10,12 @@ use App\Services\Accounting\ApprovalPosting;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class CustomerDemoApiTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     public function test_demo_dashboard_review_and_tax_keep_approval_posting_at_the_owner_boundary(): void
     {

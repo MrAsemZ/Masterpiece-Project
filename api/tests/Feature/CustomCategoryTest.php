@@ -6,11 +6,12 @@ use App\Models\Category;
 use App\Models\User;
 use App\Services\CustomCategoryCreator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\WithPaidBookkeeping;
 use Tests\TestCase;
 
 class CustomCategoryTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WithPaidBookkeeping;
 
     public function test_custom_category_creates_a_matching_account_and_is_audited(): void
     {
