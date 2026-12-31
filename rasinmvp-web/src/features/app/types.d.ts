@@ -52,6 +52,7 @@ export interface Category {
   created_by: 'system' | 'user' | 'ai';
   is_reviewed: boolean;
   deductible_percentage: number;
+  record_account_id?: number | null;
 }
 
 export interface CategoriesResponse {
@@ -150,12 +151,17 @@ export interface Transaction {
   category_id: number | null;
   category: Pick<Category, 'id' | 'name'> | null;
   needs_attention: boolean;
+  review_resolution: 'duplicate' | 'matched' | 'reconciliation' | 'zero_amount' | null;
+  duplicate_of_transaction_id: number | null;
   status: 'pending' | 'approved';
 }
 
 export interface ReviewItem {
   suggestion_state: SuggestionState;
   can_request_suggestion: boolean;
+  can_change_source: boolean;
+  approval_blocker: string | null;
+  duplicate_match: (Pick<Transaction, 'id' | 'account_id' | 'merchant' | 'description' | 'status'> & { has_posting: boolean }) | null;
   possible_overlap: boolean;
   revision: string;
   transaction: Transaction;
@@ -173,7 +179,7 @@ export interface ReviewItem {
 export interface ReviewQueueResponse extends Page<ReviewItem> {
   ai_suggestions_enabled: boolean;
   source_counts: { ai: number; rule: number; none: number };
-  counts: { pending: number; low: number; medium: number; high: number };
+  counts: { pending: number; reconciliation: number; excluded: number; low: number; medium: number; high: number };
   updated_at: Timestamp | null;
 }
 

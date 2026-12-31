@@ -2,7 +2,7 @@
 
 ## Customer app
 
-The customer shell uses the same ledger palette, ruled surfaces, tabular money and double-underlined totals. Review Queue is the primary working screen: transaction, suggestion/confidence, then explicit category and approval controls. Keep actions as text buttons. On phones, put the purchase first and open the pending list in a dialog. Keep Chart of Accounts in the main navigation. Group Profile, Help and Log out separately.
+The customer shell uses the same ledger palette, ruled surfaces, tabular money and double-underlined totals. In Review Queue, open the first transaction with a usable category when one is visible. Keep one main action in view. For an ordinary purchase, show the category and both account paths above approval. For a blocked item or possible match, show its reason and the relevant action first. Keep the suggestion reason and less common actions available on demand. Put filters and batch operations behind labeled controls. On phones, put the selected transaction first and open the list in a dialog. Keep Chart of Accounts in the main navigation. Group Profile, Help and Log out separately.
 
 Keep Appearance beside the profile avatar in the workspace header. Give the current page a visible selection and the current-page accessibility state in both menus. In Chart of Accounts, use the full-width tree as the main view. Draw branch guides, show the path on nested rows, and expand search matches without changing the normal disclosure state. Label each account’s own balance separately from the type total. Keep Add subaccount and Move account in the row actions.
 

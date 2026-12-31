@@ -91,10 +91,76 @@ function BulkConfirmation({ purchases, changed, error, busy, onConfirm }) {
   </>;
 }
 
-export function ReviewDialog({ dialog, onClose, onRestore, busy, error, onSave, onConfirm, changed, accounts, children }) {
+function ReviewSelection({ purchases, accounts, busy, ids, setIds, label, showMerchant }) {
+  return <fieldset className="review-merchant-items" disabled={busy}>
+    <legend>{label}</legend>
+    {purchases.map(({ transaction }) => <label key={transaction.id}>
+      <input type="checkbox" checked={ids.has(transaction.id)} onChange={event => {
+        const checked = event.target.checked;
+        setIds(previous => {
+          const next = new Set(previous);
+          if (checked) next.add(transaction.id);
+          else next.delete(transaction.id);
+          return next;
+        });
+      }} />
+      <span>{showMerchant && <strong>{transaction.merchant || transaction.description}</strong>}
+        {transaction.transacted_at} · {money(transaction.amount_cents)}
+        <small>{accounts.pathFor(transaction.account_id)}{transaction.category && ` · ${transaction.category.name}`}</small>
+      </span>
+    </label>)}
+  </fieldset>;
+}
+
+function MerchantCategoryForm({ dialog, busy, error, onSave, accounts }) {
+  const [ids, setIds] = useState(new Set([dialog.transactionId]));
+  const [remember, setRemember] = useState(false);
+  return <>
+    <Dialog.Title>Apply category to matching purchases</Dialog.Title>
+    <Dialog.Description>Choose which {dialog.merchant} purchases on this page to categorize as {dialog.category.name}. They’ll stay in review until approved.</Dialog.Description>
+    <form className="ir-form" onSubmit={event => {
+      event.preventDefault();
+      if (ids.size >= 2) onSave([...ids], remember);
+    }}>
+      <ReviewSelection purchases={dialog.purchases} accounts={accounts} busy={busy} ids={ids} setIds={setIds} label="Matching purchases" />
+      <label className="review-remember-category"><input type="checkbox" disabled={busy}
+        checked={remember} onChange={event => setRemember(event.target.checked)} /> Remember this category for future {dialog.merchant} purchases</label>
+      {error && <p role="alert" className="ir-error">{error}</p>}
+      <div className="ir-actions">
+        <ActionButton type="submit" className="ir-primary" disabled={busy || ids.size < 2}>Save category for {ids.size} purchases</ActionButton>
+        <Dialog.Close disabled={busy}>Cancel</Dialog.Close>
+      </div>
+    </form>
+  </>;
+}
+
+function BulkReconciliation({ purchases, busy, error, accounts, onMove }) {
+  const [ids, setIds] = useState(new Set());
+  const all = ids.size === purchases.length;
+  return <>
+    <Dialog.Title>Move transactions to Needs attention</Dialog.Title>
+    <Dialog.Description>Choose which transactions on this page need more work.</Dialog.Description>
+    <form className="ir-form" onSubmit={event => {
+      event.preventDefault();
+      if (ids.size) onMove([...ids]);
+    }}>
+      <ActionButton type="button" disabled={busy} onClick={() => setIds(new Set(all ? [] : purchases.map(({ transaction }) => transaction.id)))}>
+        {all ? 'Clear selection' : 'Select all on this page'}
+      </ActionButton>
+      <ReviewSelection purchases={purchases} accounts={accounts} busy={busy} ids={ids} setIds={setIds} label="Pending transactions" showMerchant />
+      {error && <p role="alert" className="ir-error">{error}</p>}
+      <div className="ir-actions">
+        <ActionButton type="submit" className="ir-primary" disabled={busy || ids.size === 0}>Move selected ({ids.size})</ActionButton>
+        <Dialog.Close disabled={busy}>Cancel</Dialog.Close>
+      </div>
+    </form>
+  </>;
+}
+
+export function ReviewDialog({ dialog, onClose, onRestore, busy, error, onSave, onConfirm, onCategorize, onMove, changed, accounts, children }) {
   const list = dialog.type === 'list';
-  const submittingBulk = dialog.type === 'bulk' && busy;
-  return <Dialog.Root open onOpenChange={open => { if (!open && !submittingBulk) onClose(); }}>
+  const saving = ['bulk', 'merchant', 'reconcile'].includes(dialog.type) && busy;
+  return <Dialog.Root open onOpenChange={open => { if (!open && !saving) onClose(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="ir-dialog-overlay review-overlay" />
       <Dialog.Content className="ir-dialog review-dialog" onCloseAutoFocus={event => {
@@ -108,13 +174,17 @@ export function ReviewDialog({ dialog, onClose, onRestore, busy, error, onSave, 
         }
       }}>
         {list ? <>
-          <Dialog.Title>Pending review</Dialog.Title>
-          <Dialog.Description>Choose a transaction to check its category.</Dialog.Description>
+          <Dialog.Title>{dialog.title}</Dialog.Title>
+          <Dialog.Description>Choose a transaction to review its details.</Dialog.Description>
           {children}
         </> : dialog.type === 'bulk'
           ? <BulkConfirmation purchases={dialog.purchases} changed={changed} error={error} busy={busy} onConfirm={onConfirm} />
-          : <CategoryForm dialog={dialog} error={error} busy={busy} onSave={onSave} accounts={accounts} />}
-        <Dialog.Close className="review-dismiss" aria-label="Close" disabled={submittingBulk}><X size={18} aria-hidden="true" /></Dialog.Close>
+          : dialog.type === 'merchant'
+            ? <MerchantCategoryForm dialog={dialog} busy={busy} error={error} onSave={onCategorize} accounts={accounts} />
+            : dialog.type === 'reconcile'
+              ? <BulkReconciliation purchases={dialog.purchases} busy={busy} error={error} accounts={accounts} onMove={onMove} />
+              : <CategoryForm dialog={dialog} error={error} busy={busy} onSave={onSave} accounts={accounts} />}
+        <Dialog.Close className="review-dismiss" aria-label="Close" disabled={saving}><X size={18} aria-hidden="true" /></Dialog.Close>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

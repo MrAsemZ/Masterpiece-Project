@@ -652,3 +652,66 @@ Build reported `✓ built in 584ms` and lint exited 0 without diagnostics. Brows
 
 Build reported `✓ built in 871ms` and lint exited 0 without diagnostics. Edge checks passed on both dashboards at 390 and 1440 px in light mode and 768 px in dark mode. The 390 px customer cases also covered onboarding and higher contrast. Fixture GET requests to the dashboard, transactions, overview, and subscription routes returned 200. Pointer clicks pinned the exact chart amount, opened the signed monthly figures table, and opened the Admin subscription report. Figures, charts, and tables had solid surfaces. The temporary Edge browser closed after verification. The checks used synthetic data and made no database requests.
 
+## Review Queue resolutions
+
+Customers can apply one expense category to selected purchases from the same merchant and optionally save the category in Rules. Bulk approval checks posting eligibility before showing the count and rolls back the entire selection if a confirmed item changes. Confirmed duplicates and zero amounts appear under Excluded and in Transactions. Unresolved transactions can move to Needs reconciliation, where they remain available for review and still participate in financial readiness checks. A pending CSV transaction can change to its correct statement account before approval.
+
+- `src/features/app/ReviewPage.jsx` manages review views, eligibility, and confirmed actions.
+- `src/features/app/ReviewDialogs.jsx` lets the customer select matching purchases before saving a category.
+- `src/features/app/ReviewResolutionActions.jsx` offers duplicate comparison, source correction and reversible resolution.
+- `src/features/app/review-ledger.css` lays out review filters, source correction and merchant purchase selection.
+- `src/features/app/CustomerLayout.jsx` refreshes the sidebar badge and customer data after a review action.
+- `src/features/app/TransactionsPage.jsx` displays the recorded resolution in transaction history.
+- `src/features/app/mockConfig.js` and `src/features/app/types.d.ts` wire the new mutation routes and response fields.
+- The API's `CustomerReview` validates bulk approvals and matching purchases, and `ReviewResolution` resolves individual transactions. The review controller, routes, and resources expose these actions.
+- The `Transaction` review scopes, `ReviewRevision`, and customer Dashboard and Import controllers use the saved resolution for review eligibility and counts. The additive migration stores the resolution and matching transaction reference.
+- `PlaidSync`, purchase automation and AI suggestion jobs respect the saved resolution. The CSV importer recognizes a moved row when the original statement is uploaded again. Merchant suggestions use the transaction direction before using a saved category.
+- `ReviewResolutionTest` covers the new paths. Existing Accounting, Customer Demo and Connected Workflow tests assert the all-or-nothing bulk contract. The Purchase Rules test checks the approval metadata by field. `docs/user-app-endpoints.md` records the endpoints.
+
+The isolated Laravel browser fixture passed at 390 and 1440 px using real clicks. The recorded write requests returned `200` for group category saves, duplicate exclusion, bulk approval, source correction, individual approval, and reconciliation. Creating the optional merchant rule returned `201`. The active queue ended at zero in both runs, with five posted entries, one confirmed duplicate kept in history, and one item in reconciliation. The corrected withdrawal credited Business Checking and debited Owner’s equity. Edge and both in-memory databases closed. The local MySQL migration was applied and its two columns verified. The browser used synthetic data.
+
+Production build reported `✓ built in 855ms` and lint exited 0 without diagnostics. The focused MySQL suite passed 16 tests and 265 assertions on `rasinmvp_test`. It covered approval conflicts, accounting validation, review resolutions, merchant rules and pending bank updates.
+
+The full MySQL suite passed 216 of 221 tests. The remaining failures were the tax-preview impersonation check, two paused-impersonation checks, the support report detail check, and a Plaid multi-connection fixture that supplies the same item ID to three connections.
+
+## Work directly in Needs reconciliation
+
+Use **Move selected to reconciliation** on Pending, then open **Needs reconciliation**. Both lists can be filtered by the customer's statement accounts, with banks and cards grouped separately. In reconciliation, the category picker shows the linked income, expense or owner’s equity account. Customers can correct the source of an uploaded row, save a category, and approve it from the same view. If Rasin finds a corresponding posted entry, **Match to existing entry** links the statement line to it without another journal entry. Matching and exclusion remain reversible before a new posting.
+
+QuickBooks and Xero separate categorizing a new entry from matching an existing one. GnuCash treats checking a whole statement and its balance as account reconciliation. This milestone applies the first distinction to Rasin’s transaction worklist. Recording new transfers, card repayments and genuine card-funded withdrawals still needs approved posting rules. [QuickBooks matching guide](https://quickbooks.intuit.com/learn-support/en-us/help-article/bank-transactions/match-transactions-quickbooks-online/L0MF3Fn6y_US_en_US) · [Xero reconciliation guide](https://central.xero.com/0/article/Reconcile-your-bank-account) · [GnuCash reconciliation guide](https://wiki.gnucash.org/docs/C/gnucash-manual/acct-reconcile.html)
+
+- `src/features/app/ReviewPage.jsx` adds the statement-account filter and enables direct resolution actions.
+- `src/features/app/ReviewDialogs.jsx` adds the bulk selection dialog.
+- `src/features/app/ReviewResolutionActions.jsx` groups statement accounts and offers matching, source correction and return to Pending.
+- `src/features/app/review-ledger.css` styles the account filter and bulk selection rows.
+- `src/features/app/TransactionsPage.jsx` labels lines linked to an existing posting.
+- `src/features/app/mockConfig.js` and `src/features/app/types.d.ts` connect the bulk endpoint and match fields.
+- `ReviewQueueController`, the customer routes, and `ReviewItemResource` expose the account filter, match details and bulk move.
+- `CustomerReview` supports direct categorization and approval while preserving the existing ledger posting checks.
+- `ReviewResolution` confirms a match or moves selected rows in a single database transaction. `Transaction` excludes matched copies from the overlap candidates.
+- `ReviewResolutionTest` exercises stale bulk selections, owner account filtering, owner withdrawals and matching without another posting. `docs/user-app-endpoints.md` records the contract.
+
+The focused MySQL suite passed 18 tests and 307 assertions on `rasinmvp_test`. The full MySQL suite passed 218 of 223 tests and reported the same five failures as the previous run. The dedicated tests used transaction rollbacks. This milestone required no migration.
+
+Build reported `✓ built in 626ms` and lint exited 0 without diagnostics. Edge passed 40 rendered checks at 390 px and 36 at 1440 px using isolated Laravel fixtures. Both runs bulk-moved four rows, filtered by account, changed an expense category, corrected a checking withdrawal and matched a copied statement line to an existing entry. Each write returned `200`. Both runs ended with zero active items, five postings, one matched line and a genuine card-funded withdrawal still in reconciliation. The checks confirmed readable selection rows and closed both fixtures and the temporary browser.
+
+## Review Queue visual hierarchy
+
+The phone baseline had four groups of controls before the first transaction. The redesigned screen selects a purchase with a usable category when one is available and brings category, account paths, and approval into the first view. **Needs attention** is the reconciliation list. A transaction waiting on a correction opens with the reason and action above its category. **Filters**, **Batch actions**, **Why this category?**, and **More transaction actions** open on demand. After sending a batch to Needs attention, focus moves to the link that opens that view.
+
+- `src/features/app/ReviewPage.jsx` sets the starting transaction, places contextual actions, and clears receipts when another transaction is selected.
+- `src/features/app/ReviewToolbar.jsx` hosts the view navigation, account and suggestion filters, and batch actions.
+- `src/features/app/ReviewResolutionActions.jsx` presents the next step for account corrections, possible matches, and blocked items.
+- `src/features/app/ReviewDialogs.jsx` carries the updated language into bulk selection.
+- `src/features/app/review-ledger.css` styles the compact controls and transaction detail in both themes.
+- `DESIGN.md` records the hierarchy and the mobile list pattern.
+
+Build reported `✓ built in 849ms` and lint exited 0 without diagnostics. Edge passed 55 rendered checks at 390 px in dark mode, 55 at 768 px in light mode, and 50 at 1440 px in dark mode. The checks confirmed that the first approval and the relevant statement-account correction were visible without scrolling. Real interactions covered filters, batch selection, moving to Needs attention, correcting an owner withdrawal, saving a category, matching an existing entry, and bulk approval. Escape returned focus to Batch actions, and the batch receipt focused and opened Needs attention. Each synthetic ledger ended with five postings, one match, one unresolved card withdrawal and zero active items. The temporary Edge browser and all isolated Laravel fixtures closed.
+
+## Move back to review
+
+- `src/features/app/ReviewResolutionActions.jsx` places **Move back to review** directly on transactions in **Needs attention**. It only shows **More transaction actions** when there are other actions to offer.
+- `src/features/app/ReviewPage.jsx` hides the save action for unchanged suggestions on blocked transactions.
+
+Edge passed 14 targeted checks each at 390, 768, and 1440 px. The two move requests in each isolated fixture returned `200`, moved both items out of Needs attention, and created zero journal entries. The fit and placement were checked with More both absent and expanded. The temporary browser and fixtures closed. The production build reported `✓ built in 696ms` and lint exited 0 without diagnostics.
+

@@ -30,13 +30,7 @@ export default function CustomerLayout() {
     if (!hash) window.scrollTo(0, 0);
   }, [pathname, hash]);
   useEffect(() => {
-    const refreshData = event => {
-      const refreshed = event.detail?.refreshedPage;
-      void queryClient.invalidateQueries({
-        queryKey: ['customer'],
-        predicate: ({ queryKey: [, key, params] }) => key !== 'review' || !!params?.bulk_eligible || !!params?.from || (params?.page ?? 1) !== refreshed,
-      });
-    };
+    const refreshData = () => void queryClient.invalidateQueries({ queryKey: ['customer'] });
     window.addEventListener('customer-data-changed', refreshData);
     return () => window.removeEventListener('customer-data-changed', refreshData);
   }, [queryClient]);
