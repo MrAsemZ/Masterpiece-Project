@@ -78,7 +78,7 @@ class PurchaseAutoApproval
                     return;
                 }
 
-                $purchase = $owner->transactions()->where('status', 'pending')->whereNull('category_id')
+                $purchase = $owner->transactions()->inReviewQueue()->whereNull('category_id')
                     ->whereNull('bank_feed_state')->where('amount_cents', '<', 0)
                     ->lockForUpdate()->find($purchaseId);
                 if (! $purchase) {

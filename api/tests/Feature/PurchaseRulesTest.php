@@ -57,7 +57,8 @@ class PurchaseRulesTest extends TestCase
             $this->assertSame('pending', $row->fresh()->status);
         }
         $this->getJson('/api/transactions?status=approved')->assertOk()
-            ->assertJsonPath('data.0.auto_approval', ['rule_id' => $rule, 'kind' => 'meals']);
+            ->assertJsonPath('data.0.auto_approval.rule_id', $rule)
+            ->assertJsonPath('data.0.auto_approval.kind', 'meals');
         $actor = User::factory()->create();
         $this->actingAs($actor)->patchJson("/api/purchase-rules/{$rule}", ['enabled' => false])->assertNotFound();
         $this->getJson('/api/purchase-rules')->assertExactJson(['data' => []]);

@@ -11,13 +11,25 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Transaction extends Model
 {
     public ?string $suggestionProgress = null;
+    public ?string $approvalBlocker = null;
 
-    protected $fillable = ['user_id', 'account_id', 'import_batch_id', 'category_id', 'transacted_at', 'description', 'merchant', 'amount_cents', 'fingerprint', 'occurrence_index', 'status', 'plaid_connection_id', 'plaid_transaction_id', 'bank_feed_state'];
+    protected $fillable = ['user_id', 'account_id', 'import_batch_id', 'category_id', 'transacted_at', 'description', 'merchant', 'amount_cents', 'fingerprint', 'occurrence_index', 'status', 'plaid_connection_id', 'plaid_transaction_id', 'bank_feed_state', 'review_resolution', 'duplicate_of_transaction_id'];
 
-    public function scopeAvailableForReview(Builder $query): Builder
+    public function scopePendingFeed(Builder $query): Builder
     {
         return $query->where('status', 'pending')
             ->where(fn ($rows) => $rows->whereNull('bank_feed_state')->orWhere('bank_feed_state', '!=', 'removed'));
+    }
+
+    public function scopeAvailableForReview(Builder $query): Builder
+    {
+        return $query->pendingFeed()->where(fn ($rows) =>
+            $rows->whereNull('review_resolution')->orWhere('review_resolution', 'reconciliation'));
+    }
+
+    public function scopeInReviewQueue(Builder $query): Builder
+    {
+        return $query->pendingFeed()->whereNull('review_resolution');
     }
 
     public function scopeMissingPosting(Builder $query): Builder
@@ -44,7 +56,7 @@ class Transaction extends Model
             && config('rasin.plaid.base_url', 'https://sandbox.plaid.com') === 'https://sandbox.plaid.com';
 
         return self::query()->from('transactions as other')
-            ->selectRaw('1')->whereColumn('other.user_id', 'transactions.user_id')
+            ->select('other.id')->whereColumn('other.user_id', 'transactions.user_id')
             ->whereColumn('other.transacted_at', 'transactions.transacted_at')
             ->whereColumn('other.amount_cents', 'transactions.amount_cents')
             ->whereColumn('other.account_id', '!=', 'transactions.account_id')
@@ -52,10 +64,13 @@ class Transaction extends Model
                 $rows->whereNull('transactions.plaid_connection_id')->orWhereNull('transactions.plaid_transaction_id')
                     ->orWhereNull('other.plaid_connection_id')->orWhereNull('other.plaid_transaction_id')))
             ->where(fn ($rows) => $rows->whereNull('other.bank_feed_state')->orWhere('other.bank_feed_state', '!=', 'removed'))
+            ->where(fn ($rows) => $rows->whereNull('other.review_resolution')->orWhereNotIn('other.review_resolution', ['duplicate', 'matched']))
             ->where(fn ($rows) => $rows->whereColumn('other.description', 'transactions.description')
                 ->orWhere(fn ($merchants) => $merchants->where('other.merchant', '!=', '')
                     ->whereColumn('other.merchant', 'transactions.merchant')))
-            ->limit(1);
+            ->orderByRaw('CASE WHEN other.review_resolution IS NULL AND other.bank_feed_state IS NULL THEN 0 ELSE 1 END')
+            ->orderByRaw("CASE WHEN other.status = 'approved' THEN 0 ELSE 1 END")
+            ->orderBy('other.id')->limit(1);
     }
 
     protected function casts(): array

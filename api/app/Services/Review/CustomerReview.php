@@ -6,22 +6,44 @@ use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Accounting\ApprovalPosting;
+use App\Services\Accounting\LedgerAccountResolver;
+use App\Services\Accounting\LedgerIntegrityService;
 use App\Services\Accounting\UnsupportedPosting;
+use App\Services\Categorization\MerchantRules;
 use App\Services\Categorization\SuggestionProgress;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class CustomerReview
 {
-    public function __construct(private ApprovalPosting $posting) {}
+    public function __construct(
+        private ApprovalPosting $posting,
+        private LedgerAccountResolver $accounts,
+        private LedgerIntegrityService $integrity,
+        private MerchantRules $merchants,
+    ) {}
 
     public function page(User $user, array $filters): array
     {
-        $query = $user->transactions()->availableForReview();
+        $pending = $user->transactions()->pendingFeed()->getQuery();
         if (isset($filters['from'], $filters['to'])) {
-            $query->whereBetween('transacted_at', [$filters['from'], $filters['to']]);
+            $pending->whereDate('transacted_at', '>=', $filters['from'])->whereDate('transacted_at', '<=', $filters['to']);
         }
+        if (isset($filters['account_id'])) {
+            $account = $user->accounts()->findOrFail($filters['account_id']);
+            $pending->where('account_id', $account->id);
+        }
+        $query = (clone $pending)->whereNull('review_resolution');
 
-        $counts = ['pending' => (clone $query)->count()];
+        $counts = [
+            'pending' => (clone $query)->count(),
+            'reconciliation' => (clone $pending)->where('review_resolution', 'reconciliation')->count(),
+            'excluded' => (clone $pending)->whereIn('review_resolution', ['duplicate', 'matched', 'zero_amount'])->count(),
+        ];
         foreach (['low', 'medium', 'high'] as $band) {
             $counts[$band] = $this->inBand(clone $query, $band)->count();
         }
@@ -35,6 +57,11 @@ class CustomerReview
         $sources['none'] = max(0, $counts['pending'] - $sources['ai'] - $sources['rule']);
 
         $updatedAt = (clone $query)->latest('updated_at')->value('updated_at');
+        $resolution = $filters['resolution'] ?? null;
+        if ($resolution !== null) {
+            $states = $resolution === 'excluded' ? ['duplicate', 'matched', 'zero_amount'] : ['reconciliation'];
+            $query = $pending->whereIn('review_resolution', $states);
+        }
         if (isset($filters['confidence_band'])) {
             $query = $this->inBand($query, $filters['confidence_band']);
         }
@@ -43,7 +70,8 @@ class CustomerReview
             $query = $this->bySource($query, $filters['source']);
         }
 
-        if ($filters['bulk_eligible'] ?? false) {
+        $bulk = $filters['bulk_eligible'] ?? false;
+        if ($bulk) {
             $query->whereNull('bank_feed_state')->where('amount_cents', '!=', 0)
                 ->withoutOverlap()->whereDoesntHave('journalEntries')
                 ->whereHas('pendingSuggestion', fn ($suggestion) => $suggestion->where('confidence', '>=', ConfidenceBand::HIGH)
@@ -55,9 +83,27 @@ class CustomerReview
             $query->withOverlap();
         }
 
-        $page = $query->with(['category:id,name', 'pendingSuggestion.suggestedCategory:id,name'])
-            ->orderByDesc('id')->paginate($filters['per_page'] ?? 25);
+        $query->with(['category', 'pendingSuggestion.suggestedCategory']);
+        $perPage = (int) ($filters['per_page'] ?? 25);
+        $number = (int) ($filters['page'] ?? 1);
+        $page = $bulk
+            ? $this->eligiblePage($query, $perPage, $number)
+            : $query->orderByDesc('id')->paginate($perPage, page: $number);
         SuggestionProgress::attach($page->getCollection());
+        if (! $bulk) {
+            $matches = $user->transactions()->whereKey($page->getCollection()->pluck('possible_overlap')->filter()->unique()->values()->all())
+                ->whereNull('review_resolution')->whereNull('bank_feed_state')
+                ->select(['id', 'account_id', 'merchant', 'description', 'status'])
+                ->withExists(['journalEntries as has_posting' => fn ($entries) => $entries->where('user_id', $user->id)])
+                ->get()->keyBy('id');
+            foreach ($page->getCollection() as $row) {
+                $row->setRelation('reviewMatch', $matches->get($row->possible_overlap));
+                $category = $row->category ?? $row->pendingSuggestion?->suggestedCategory;
+                if ($category && in_array($row->review_resolution, [null, 'reconciliation'], true)) {
+                    $row->approvalBlocker = $this->postingBlocker($row, $category);
+                }
+            }
+        }
 
         return [
             $page,
@@ -67,10 +113,49 @@ class CustomerReview
         ];
     }
 
+    private function eligiblePage(Builder $query, int $perPage, int $page): LengthAwarePaginator
+    {
+        $items = [];
+        $total = 0;
+        $offset = ($page - 1) * $perPage;
+        foreach ($query->lazyByIdDesc(100) as $row) {
+            $category = $row->category ?? $row->pendingSuggestion?->suggestedCategory;
+            if (! $category || $this->postingBlocker($row, $category) !== null) {
+                continue;
+            }
+            if ($total >= $offset && count($items) < $perPage) {
+                $items[] = $row;
+            }
+            $total++;
+        }
+
+        return new LengthAwarePaginator(new Collection($items), $total, $perPage, $page);
+    }
+
+    private function postingBlocker(Transaction $row, Category $category): ?string
+    {
+        try {
+            $this->integrity->checkAmount($row->amount_cents);
+            $this->accounts->resolve($row, $category);
+        } catch (UnsupportedPosting $error) {
+            return $error->errors()['category_id'][0];
+        } catch (HttpExceptionInterface $error) {
+            if ($error->getStatusCode() !== 409) {
+                throw $error;
+            }
+
+            return $error->getMessage();
+        } catch (ModelNotFoundException) {
+            return 'The source account is unavailable.';
+        }
+
+        return null;
+    }
+
     public function approve(User $user, int $id, int $categoryId, string $revision): Transaction
     {
         return DB::transaction(function () use ($user, $id, $categoryId, $revision): Transaction {
-            $transaction = $this->lockedPending($user, $id);
+            $transaction = $this->lockedPending($user, $id, allowReconciliation: true);
             $category = $this->visibleCategory($user, $categoryId);
 
             $transaction->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()]);
@@ -81,14 +166,43 @@ class CustomerReview
         });
     }
 
-    public function changeCategory(User $user, int $id, int $categoryId): Transaction
+    public function changeCategory(User $user, int $id, int $categoryId, ?string $revision = null): Transaction
     {
-        return DB::transaction(function () use ($user, $id, $categoryId): Transaction {
-            $transaction = $this->lockedPending($user, $id);
+        return DB::transaction(function () use ($user, $id, $categoryId, $revision): Transaction {
+            $transaction = $this->lockedPending($user, $id, allowReconciliation: $revision !== null);
             $category = $this->visibleCategory($user, $categoryId);
+            if ($revision !== null) {
+                $transaction->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()]);
+                abort_unless(hash_equals(ReviewRevision::for($transaction), $revision), 409,
+                    'This transaction changed. Refresh the review queue.');
+            }
             $transaction->update(['category_id' => $category->id]);
 
             return $transaction->setRelation('category', $category);
+        });
+    }
+
+    public function categorizePurchases(User $user, array $ids, int $categoryId, array $expected): array
+    {
+        return DB::transaction(function () use ($user, $ids, $categoryId, $expected): array {
+            $rows = $user->transactions()->withOverlap()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            abort_unless($rows->count() === count($ids), 404);
+            $category = $this->visibleCategory($user, $categoryId);
+            abort_unless($category->kind === 'expense', 422, 'Choose an expense category for matching purchases.');
+            $rows->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()]);
+            $merchant = $this->merchants->normalize($rows->first()->merchant ?? '');
+            foreach ($rows as $row) {
+                abort_unless($row->status === 'pending' && $row->review_resolution === null && $row->bank_feed_state === null
+                    && ! $row->possible_overlap && $row->amount_cents < 0 && $merchant !== ''
+                    && $this->merchants->normalize($row->merchant ?? '') === $merchant
+                    && hash_equals(ReviewRevision::for($row), $expected[$row->id] ?? ''), 409,
+                    'The selected purchases changed. Refresh the queue and select them again.');
+                $blocker = $this->postingBlocker($row, $category);
+                abort_if($blocker !== null, 422, $blocker);
+                $row->update(['category_id' => $category->id]);
+            }
+
+            return $rows->modelKeys();
         });
     }
 
@@ -119,37 +233,34 @@ class CustomerReview
                 ->filter()->unique()->values()->all();
             $categories = Category::query()->visibleTo($user)->where('is_active', true)->whereKey($categoryIds)
                 ->orderBy('id')->sharedLock()->get()->keyBy('id');
-            $approved = $skipped = [];
+            $approved = [];
 
             foreach ($ids as $id) {
                 $transaction = $transactions->get($id);
                 $suggestion = $transaction->pendingSuggestion;
                 $categoryId = $transaction->category_id ?? $suggestion?->suggested_category_id;
-                if ($transaction->possible_overlap || $transaction->status !== 'pending' || $transaction->bank_feed_state !== null
-                    || $transaction->amount_cents === 0 || $suggestion === null || $suggestion->confidence < $threshold || $categoryId === null) {
-                    $skipped[] = $id;
-                    continue;
-                }
+                abort_if($transaction->possible_overlap || $transaction->status !== 'pending' || $transaction->review_resolution !== null
+                    || $transaction->bank_feed_state !== null || $transaction->journal_entries_exists
+                    || $transaction->amount_cents === 0 || $suggestion === null || $suggestion->confidence < $threshold
+                    || $suggestion->user_id !== $user->id || $categoryId === null,
+                    409, 'The approval list changed. Review the refreshed list before confirming.');
 
                 $category = $categories->get($categoryId);
-                if ($category === null || (int) ($expected[$id]['category_id'] ?? 0) !== (int) $categoryId
-                    || ! hash_equals(ReviewRevision::for($transaction), $expected[$id]['revision'] ?? '')) {
-                    $skipped[] = $id;
-                    continue;
-                }
-
-                // A savepoint rolls back just an unsupported classification. Other failures abort the batch.
-                // Skipped rows keep their original suggestion and stay available for review.
-                try {
-                    DB::transaction(fn () => $this->approveTransaction($transaction, $category));
-                } catch (UnsupportedPosting) {
-                    $skipped[] = $id;
-                    continue;
-                }
-                $approved[] = $id;
+                abort_if($category === null || (int) ($expected[$id]['category_id'] ?? 0) !== (int) $categoryId
+                    || ! hash_equals(ReviewRevision::for($transaction), $expected[$id]['revision'] ?? ''), 409,
+                    'The approval list changed. Review the refreshed list before confirming.');
+                $approved[$id] = $category;
             }
 
-            return ['approved_transaction_ids' => $approved, 'skipped_transaction_ids' => $skipped];
+            foreach ($approved as $id => $category) {
+                try {
+                    $this->approveTransaction($transactions->get($id), $category);
+                } catch (UnsupportedPosting $error) {
+                    abort(409, $error->errors()['category_id'][0]);
+                }
+            }
+
+            return ['approved_transaction_ids' => array_keys($approved), 'skipped_transaction_ids' => []];
         });
     }
 
@@ -173,10 +284,12 @@ class CustomerReview
         });
     }
 
-    private function lockedPending(User $user, int $id): Transaction
+    private function lockedPending(User $user, int $id, bool $allowReconciliation = false): Transaction
     {
         $transaction = $user->transactions()->lockForUpdate()->findOrFail($id);
-        abort_unless($transaction->status === 'pending' && $transaction->bank_feed_state !== 'removed', 409, 'This transaction is no longer available for review.');
+        $resolutions = $allowReconciliation ? [null, 'reconciliation'] : [null];
+        abort_unless($transaction->status === 'pending' && in_array($transaction->review_resolution, $resolutions, true)
+            && $transaction->bank_feed_state !== 'removed', 409, 'This transaction is no longer available for review.');
 
         return $transaction;
     }
@@ -192,7 +305,7 @@ class CustomerReview
     {
         abort_if($transaction->journal_entries_exists ?? $transaction->journalEntries()->exists(), 409,
             'A pending transaction already has a journal entry.');
-        $transaction->update(['status' => 'approved', 'category_id' => $category->id]);
+        $transaction->update(['status' => 'approved', 'category_id' => $category->id, 'review_resolution' => null]);
         $transaction->setRelation('category', $category);
         $suggestion = $transaction->pendingSuggestion;
         abort_if($suggestion !== null && $suggestion->user_id !== $transaction->user_id, 409,

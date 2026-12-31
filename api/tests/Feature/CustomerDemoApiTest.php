@@ -34,7 +34,7 @@ class CustomerDemoApiTest extends TestCase
         $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('state', 'active')
             ->assertJsonPath('pending_review_count', 3)->assertJsonPath('onboarding.first_import', true);
         $this->getJson('/api/review-queue?confidence_band=high&per_page=1')->assertOk()
-            ->assertJsonPath('counts', ['pending' => 3, 'low' => 1, 'medium' => 0, 'high' => 2])
+            ->assertJsonPath('counts', ['pending' => 3, 'reconciliation' => 0, 'excluded' => 0, 'low' => 1, 'medium' => 0, 'high' => 2])
             ->assertJsonPath('total', 2)->assertJsonPath('last_page', 2)
             ->assertJsonPath('data.0.suggestion.reason', 'Matched keyword: client payment.');
         $this->getJson('/api/review-queue?confidence_band=low')->assertOk()
@@ -56,9 +56,11 @@ class CustomerDemoApiTest extends TestCase
         $this->assertSame($before += 2, AuditLog::count());
         $this->assertDatabaseHas('suggestions', ['transaction_id' => $coffee->id, 'suggested_category_id' => $meals->id, 'approved_category_id' => $travel->id]);
         $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$coffee->id, $unmatched->id, $income->id]))
+            ->assertConflict();
+        $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$income->id]))
             ->assertOk()->assertExactJson([
                 'approved_transaction_ids' => [$income->id],
-                'skipped_transaction_ids' => [$coffee->id, $unmatched->id],
+                'skipped_transaction_ids' => [],
             ]);
         $this->assertSame($before += 2, AuditLog::count());
         $this->assertSame($income->suggestions()->first()->suggested_category_id, $income->suggestions()->first()->approved_category_id);

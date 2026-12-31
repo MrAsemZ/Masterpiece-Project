@@ -30,7 +30,10 @@ class CustomerCsvImporter
             $existing = [];
 
             foreach (array_chunk(array_keys($indexed), 500) as $fingerprints) {
-                foreach ($customer->transactions()->where('account_id', $accountId)->whereIn('fingerprint', $fingerprints)->pluck('fingerprint') as $hash) {
+                $recorded = $customer->transactions()->whereIn('fingerprint', $fingerprints)
+                    ->where(fn ($rows) => $rows->where('account_id', $accountId)
+                        ->orWhereHas('importBatch', fn ($batches) => $batches->where('account_id', $accountId)));
+                foreach ($recorded->pluck('fingerprint') as $hash) {
                     $existing[$hash] = true;
                 }
             }

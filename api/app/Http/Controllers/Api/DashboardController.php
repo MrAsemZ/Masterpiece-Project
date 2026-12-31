@@ -15,9 +15,9 @@ class DashboardController extends Controller
     {
         $user = $request->user();
         $year = $request->year();
-        $pending = $user->transactions()->availableForReview()->count();
+        $pending = $user->transactions()->inReviewQueue()->count();
         $hasApproval = $user->transactions()->where('status', 'approved')->exists();
-        $hasTransactions = $pending > 0 || $hasApproval;
+        $hasTransactions = $pending > 0 || $hasApproval || $user->transactions()->availableForReview()->exists();
         [$balances, $estimateReady] = $request->previewRequested()
             ? DB::transaction(fn () => [
                 $posting->dashboard($user, $year),

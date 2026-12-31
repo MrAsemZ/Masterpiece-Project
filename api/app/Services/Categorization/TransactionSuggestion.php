@@ -27,11 +27,12 @@ class TransactionSuggestion
     public function attributes(Transaction $transaction, Collection $merchantCategories, bool $newPurchase = false): array
     {
         $match = $this->rules->normalize($transaction->merchant ?? $transaction->description);
-        $categoryId = $merchantCategories->get($match);
+        $rule = $merchantCategories->get($match);
 
-        if ($categoryId !== null) {
+        if ($rule !== null && $transaction->amount_cents !== 0
+            && ($rule['kind'] === 'income') === ($transaction->amount_cents > 0)) {
             return [
-                'suggested_category_id' => $categoryId,
+                'suggested_category_id' => $rule['category_id'],
                 'confidence' => 100,
                 'reason' => 'Matched your merchant rule.',
                 'source' => 'rule',

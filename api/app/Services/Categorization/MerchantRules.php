@@ -49,14 +49,17 @@ class MerchantRules
         });
     }
 
-    /** @return Collection<string, int> */
+    /** @return Collection<string, array{category_id: int, kind: string}> */
     public function categoriesFor(User $user): Collection
     {
         return $user->rules()->merchantSuggestions()->where('is_active', true)
             ->whereHas('category', fn ($query) => $query->visibleTo($user)->where('is_active', true))
+            ->with('category:id,kind')
             ->get()
-            ->filter(fn (Rule $rule) => isset($rule->conditions['match']))
-            ->mapWithKeys(fn (Rule $rule) => [$rule->conditions['match'] => (int) $rule->category_id]);
+            ->filter(fn (Rule $rule) => isset($rule->conditions['match']) && $rule->category !== null)
+            ->mapWithKeys(fn (Rule $rule) => [$rule->conditions['match'] => [
+                'category_id' => (int) $rule->category_id, 'kind' => $rule->category->kind,
+            ]]);
     }
 
     public function normalize(string $value): string

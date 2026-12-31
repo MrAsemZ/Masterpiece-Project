@@ -9,6 +9,7 @@ use App\Http\Resources\Api\TransactionResource;
 use App\Services\Categorization\TransactionSuggestion;
 use App\Services\Review\ConfidenceBand;
 use App\Services\Review\CustomerReview;
+use App\Services\Review\ReviewResolution;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,6 +23,8 @@ class ReviewQueueController extends Controller
             'source' => ['sometimes', 'in:ai,rule,none'],
             'confidence_band' => ['sometimes', 'in:low,medium,high'],
             'bulk_eligible' => ['sometimes', 'boolean'],
+            'account_id' => ['sometimes', 'integer', 'min:1'],
+            'resolution' => ['sometimes', 'in:reconciliation,excluded', 'prohibits:bulk_eligible,confidence_band,source'],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'between:1,100'],
         ]);
@@ -58,10 +61,60 @@ class ReviewQueueController extends Controller
 
     public function changeCategory(Request $request, int $transaction, CustomerReview $review): JsonResponse
     {
-        $data = $request->validate(['category_id' => ['required', 'integer', 'min:1']]);
+        $data = $request->validate([
+            'category_id' => ['required', 'integer', 'min:1'],
+            'revision' => ['sometimes', 'string', 'size:64'],
+        ]);
 
         return response()->json(['transaction' => TransactionResource::make(
-            $review->changeCategory($request->user(), $transaction, (int) $data['category_id'])
+            $review->changeCategory($request->user(), $transaction, (int) $data['category_id'], $data['revision'] ?? null)
+        )]);
+    }
+
+    public function categorizePurchases(Request $request, CustomerReview $review): JsonResponse
+    {
+        $data = $request->validate([
+            'transaction_ids' => ['required', 'array', 'list', 'min:2', 'max:100'],
+            'transaction_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'category_id' => ['required', 'integer', 'min:1'],
+            'expected' => ['required', 'array', 'min:2', 'max:100'],
+            'expected.*' => ['required', 'string', 'size:64'],
+        ]);
+        abort_if(array_diff($data['transaction_ids'], array_keys($data['expected']))
+            || count($data['transaction_ids']) !== count($data['expected']), 422, 'Review all selected transactions again.');
+
+        return response()->json(['updated_transaction_ids' => $review->categorizePurchases(
+            $request->user(), array_map('intval', $data['transaction_ids']), (int) $data['category_id'], $data['expected'],
+        )]);
+    }
+
+    public function resolve(Request $request, int $transaction, ReviewResolution $resolutions): JsonResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', 'in:duplicate,match_existing,zero_amount,reconciliation,restore,change_source'],
+            'revision' => ['required', 'string', 'size:64'],
+            'account_id' => ['required_if:action,change_source', 'integer', 'min:1'],
+            'duplicate_of_transaction_id' => ['required_if:action,duplicate,match_existing', 'integer', 'min:1'],
+        ]);
+
+        return response()->json(['transaction' => TransactionResource::make(
+            $resolutions->resolve($request->user(), $transaction, $data)
+        )]);
+    }
+
+    public function reconcileMany(Request $request, ReviewResolution $resolutions): JsonResponse
+    {
+        $data = $request->validate([
+            'transaction_ids' => ['required', 'array', 'list', 'min:1', 'max:100'],
+            'transaction_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'expected' => ['required', 'array', 'min:1', 'max:100'],
+            'expected.*' => ['required', 'string', 'size:64'],
+        ]);
+        abort_if(array_diff($data['transaction_ids'], array_keys($data['expected']))
+            || count($data['transaction_ids']) !== count($data['expected']), 422, 'Review all selected transactions again.');
+
+        return response()->json(['moved_transaction_ids' => $resolutions->reconcileMany(
+            $request->user(), array_map('intval', $data['transaction_ids']), $data['expected'],
         )]);
     }
 

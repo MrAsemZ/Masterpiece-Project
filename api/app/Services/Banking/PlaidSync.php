@@ -180,7 +180,11 @@ class PlaidSync
             ->where('plaid_transaction_id', $id)->lockForUpdate()->first();
 
         if ($row === null) {
-            $existing?->update(['bank_feed_state' => $existing->status === 'approved' ? 'needs_attention' : 'removed']);
+            $state = $existing?->status === 'approved' ? 'needs_attention' : 'removed';
+            if ($existing && $existing->bank_feed_state !== $state) {
+                $existing->update(['bank_feed_state' => $state]);
+                $this->reopenLinkedDuplicates($owner, $existing);
+            }
 
             return null;
         }
@@ -193,6 +197,7 @@ class PlaidSync
         if ($existing && $existing->status === 'approved') {
             if ($existing->fill($fields)->isDirty()) {
                 $existing->refresh()->update(['bank_feed_state' => 'needs_attention']);
+                $this->reopenLinkedDuplicates($owner, $existing);
             }
 
             return null;
@@ -203,7 +208,11 @@ class PlaidSync
             if (! $existing->isDirty()) {
                 return null;
             }
+            if ($existing->review_resolution !== 'reconciliation') {
+                $existing->fill(['review_resolution' => null, 'duplicate_of_transaction_id' => null]);
+            }
             $existing->save();
+            $this->reopenLinkedDuplicates($owner, $existing);
             $existing->pendingSuggestion()->first()?->update($this->suggestions->attributes($existing, $merchantCategories));
 
             return null;
@@ -219,6 +228,13 @@ class PlaidSync
             + ['user_id' => $owner->id, 'status' => 'pending']);
 
         return $added ? $transaction : null;
+    }
+
+    private function reopenLinkedDuplicates(User $owner, Transaction $changed): void
+    {
+        foreach ($owner->transactions()->where('duplicate_of_transaction_id', $changed->id)->lockForUpdate()->get() as $copy) {
+            $copy->update(['review_resolution' => 'reconciliation', 'duplicate_of_transaction_id' => null]);
+        }
     }
 
     private function attributes(array $row, Account $account): array

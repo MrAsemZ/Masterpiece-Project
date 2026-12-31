@@ -18,6 +18,8 @@ class TransactionResource extends JsonResource
 
         return $this->resource->only(['id', 'account_id', 'description', 'merchant', 'amount_cents', 'category_id', 'status']) + [
             'needs_attention' => $this->bank_feed_state === 'needs_attention',
+            'review_resolution' => $this->review_resolution,
+            'duplicate_of_transaction_id' => $this->duplicate_of_transaction_id,
             'transacted_at' => $this->transacted_at->toDateString(),
             'category' => $this->category?->only(['id', 'name']),
             'posted_account_id' => $this->whenHas('posted_account_id'),

@@ -123,7 +123,7 @@ class SuggestWithGemini implements ShouldQueue
     {
         $transaction = Transaction::query()->where('user_id', $this->userId)
             ->whereHas('user', fn ($user) => $user->customers()->whereNull('anonymized_at')->whereNull('suspended_at'))
-            ->availableForReview()->whereNull('category_id')
+            ->inReviewQueue()->whereNull('category_id')
             ->when($lock, fn ($query) => $query->lockForUpdate())->find($this->transactionId);
         if (! $transaction) {
             return null;

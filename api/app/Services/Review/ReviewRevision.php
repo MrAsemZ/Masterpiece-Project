@@ -22,7 +22,7 @@ final class ReviewRevision
     {
         $source = $transaction->only([
             'id', 'user_id', 'account_id', 'description', 'merchant', 'amount_cents',
-            'category_id', 'status', 'bank_feed_state', 'plaid_transaction_id',
+            'category_id', 'status', 'bank_feed_state', 'plaid_transaction_id', 'review_resolution', 'duplicate_of_transaction_id',
         ]);
         $source['date'] = $transaction->transacted_at->toDateString();
         $source['suggestion'] = $transaction->pendingSuggestion?->only([

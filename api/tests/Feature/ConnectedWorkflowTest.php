@@ -127,7 +127,10 @@ class ConnectedWorkflowTest extends TestCase
         $this->postJson("/api/review-queue/$github/approve", ['category_id' => $new])->assertUnprocessable();
         $this->postJson('/api/review-queue/approve-bulk', ['transaction_ids' => [$github]])->assertUnprocessable();
         $this->postJson('/api/review-queue/approve-bulk', ['transaction_ids' => [$github, $cafe], 'expected' => $expected])
-            ->assertOk()->assertExactJson(['approved_transaction_ids' => [$cafe], 'skipped_transaction_ids' => [$github]]);
+            ->assertConflict();
+        $this->assertDatabaseCount('journal_lines', 0);
+        $this->postJson('/api/review-queue/approve-bulk', ['transaction_ids' => [$cafe], 'expected' => [$cafe => $expected[$cafe]]])
+            ->assertOk()->assertExactJson(['approved_transaction_ids' => [$cafe], 'skipped_transaction_ids' => []]);
         $this->assertDatabaseMissing('journal_entries', ['transaction_id' => $github]);
         $this->assertDatabaseCount('journal_lines', 2);
         $this->assertDatabaseHas('transactions', ['id' => $github, 'category_id' => $new, 'status' => 'pending']);
@@ -176,7 +179,7 @@ class ConnectedWorkflowTest extends TestCase
         }
         $this->getJson('/api/review-queue?bulk_eligible=1')->assertOk()->assertJsonCount(0, 'data');
         $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest($user->transactions()->pluck('id')->all()))
-            ->assertOk()->assertJsonCount(4, 'skipped_transaction_ids');
+            ->assertConflict();
         $this->assertDatabaseCount('journal_entries', 0);
     }
 
@@ -214,9 +217,7 @@ class ConnectedWorkflowTest extends TestCase
         $this->app->instance('env', 'production');
         try {
             $this->getJson('/api/review-queue?bulk_eligible=1')->assertOk()->assertJsonCount(0, 'data');
-            $this->postJson('/api/review-queue/approve-bulk', $body)->assertOk()->assertExactJson([
-                'approved_transaction_ids' => [], 'skipped_transaction_ids' => $ids,
-            ]);
+            $this->postJson('/api/review-queue/approve-bulk', $body)->assertConflict();
         } finally {
             $this->app->instance('env', $environment);
         }

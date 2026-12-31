@@ -70,6 +70,9 @@ Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): v
         Route::patch('/accounts/{account}/parent', [AccountController::class, 'move'])->whereNumber('account');
         Route::post('/imports', [ImportController::class, 'store']);
         Route::post('/review-queue/approve-bulk', [ReviewQueueController::class, 'bulkApprove']);
+        Route::patch('/review-queue/categories', [ReviewQueueController::class, 'categorizePurchases']);
+        Route::patch('/review-queue/reconciliation', [ReviewQueueController::class, 'reconcileMany']);
+        Route::patch('/review-queue/{transaction}/resolution', [ReviewQueueController::class, 'resolve'])->whereNumber('transaction');
         Route::patch('/review-queue/{transaction}/category', [ReviewQueueController::class, 'changeCategory'])->whereNumber('transaction');
         Route::post('/review-queue/{transaction}/approve', [ReviewQueueController::class, 'approve'])->whereNumber('transaction');
         Route::post('/review-queue/{transaction}/reject', [ReviewQueueController::class, 'reject'])->whereNumber('transaction');

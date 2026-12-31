@@ -29,7 +29,7 @@ class ImportController extends Controller
         return ImportBatchResource::make($batch->loadCount([
             'transactions as categorized_rows' => fn ($query) => $query
                 ->whereHas('suggestions', fn ($suggestions) => $suggestions->whereNotNull('suggested_category_id')),
-            'transactions as pending_review_count' => fn ($query) => $query->where('status', 'pending'),
+            'transactions as pending_review_count' => fn ($query) => $query->inReviewQueue(),
         ]));
     }
 }

@@ -14,6 +14,12 @@ class ReviewItemResource extends JsonResource
         return [
             'possible_overlap' => (bool) $this->possible_overlap,
             'revision' => ReviewRevision::for($this->resource),
+            'approval_blocker' => $this->resource->approvalBlocker,
+            'can_change_source' => in_array($this->review_resolution, [null, 'reconciliation'], true) && $this->import_batch_id !== null
+                && $this->plaid_connection_id === null && $this->plaid_transaction_id === null && $this->bank_feed_state === null,
+            'duplicate_match' => $this->relationLoaded('reviewMatch') ? $this->reviewMatch?->only([
+                'id', 'account_id', 'merchant', 'description', 'status', 'has_posting',
+            ]) : null,
             'transaction' => TransactionResource::make($this->resource),
             'suggestion' => $this->pendingSuggestion ? SuggestionResource::make($this->pendingSuggestion) : null,
             'suggestion_state' => SuggestionProgress::state($this->resource),

@@ -63,7 +63,7 @@ final class SuggestionProgress
     {
         $suggestion = $row->pendingSuggestion;
 
-        return $row->status === 'pending' && $row->category_id === null
+        return $row->status === 'pending' && $row->category_id === null && $row->review_resolution === null
             && $row->bank_feed_state !== 'removed' && $suggestion !== null
             && (int) $suggestion->user_id === (int) $row->user_id
             && $suggestion->source === 'rule' && $suggestion->ai_model === 'keyword-rules'

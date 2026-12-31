@@ -193,7 +193,7 @@ class AccountingTest extends TestCase
         $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('totals.net_profit_cents', -20001);
     }
 
-    public function test_bulk_respects_overrides_thresholds_unsupported_skips_and_retries(): void
+    public function test_bulk_excludes_unsupported_purchases_and_rolls_back_changed_batches(): void
     {
         $travel = $this->category('Travel');
         $income = $this->pending(12345);
@@ -210,18 +210,20 @@ class AccountingTest extends TestCase
         $this->patchJson("/api/review-queue/{$cost->id}/category", ['category_id' => $travel->id])->assertOk();
 
         $candidates = $this->getJson('/api/review-queue?bulk_eligible=1&per_page=100')->assertOk()->json('data');
-        $this->assertSame([$low->id, $refund->id, $income->id], array_column(array_column($candidates, 'transaction'), 'id'));
+        $this->assertSame([$low->id, $income->id], array_column(array_column($candidates, 'transaction'), 'id'));
 
-        $ids = [$cost->id, $income->id, $refund->id, $low->id, $bankChange->id];
-        $body = $this->bulkRequest($ids) + ['minimum_confidence' => 90];
         $before = AuditLog::count();
+        $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$cost->id, $income->id, $refund->id]))->assertConflict();
+        $this->assertDatabaseCount('journal_entries', 0);
+        $this->assertSame($before, AuditLog::count());
+        $this->postJson('/api/review-queue/approve-bulk',
+            $this->bulkRequest([$cost->id, $income->id, $low->id, $bankChange->id]) + ['minimum_confidence' => 90])->assertConflict();
+        $body = $this->bulkRequest([$cost->id, $income->id]) + ['minimum_confidence' => 90];
         $this->postJson('/api/review-queue/approve-bulk', $body)->assertOk()->assertExactJson([
             'approved_transaction_ids' => [$cost->id, $income->id],
-            'skipped_transaction_ids' => [$refund->id, $low->id, $bankChange->id],
+            'skipped_transaction_ids' => [],
         ]);
-        $this->postJson('/api/review-queue/approve-bulk', $body)->assertOk()->assertExactJson([
-            'approved_transaction_ids' => [], 'skipped_transaction_ids' => $ids,
-        ]);
+        $this->postJson('/api/review-queue/approve-bulk', $body)->assertConflict();
         $this->assertSame($before + 10, AuditLog::count());
         $this->assertSame('pending', $refund->fresh()->status);
         $this->assertSame('pending', $refund->suggestions()->sole()->status);
