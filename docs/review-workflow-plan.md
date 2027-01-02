@@ -68,7 +68,7 @@ At 390px and 1440px, browser pointer checks showed the unclear refund's purchase
 
 ### Follow-up checks
 
-The MySQL regression passed all 230 tests it ran, including the tax-preview and paused impersonation privacy checks, support reports, the Plaid fixture, SMS and daily email. The four tests that require the refund migration ran separately in memory. Signup email verification is implemented and exercised with simulated delivery. Live delivery needs Twilio and SMTP configuration. See [account verification and notification checks](customer-notifications.md).
+The MySQL regression passed all 230 tests it ran, including the tax-preview and paused impersonation privacy checks, support reports, the Plaid fixture, SMS and daily email. The four tests that require the refund migration ran separately in memory. The owner confirmed receipt of a real Gmail verification email and an SMS code from Rasin’s Infobip adapter. See [account verification and notification checks](customer-notifications.md).
 
 ## What the investigation found
 

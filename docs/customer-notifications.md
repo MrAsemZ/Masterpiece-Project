@@ -14,7 +14,7 @@ When SMTP is available, signup sends a verification email. The link expires afte
 
 Verification uses the existing `email_verified_at` field. Set `APP_URL` to the public API origin and `FRONTEND_URL` to the site origin. On a local setup those origins are `http://localhost:8000` and `http://localhost:5173` respectively. Account links use the SMTP transport and do not use the daily digest flag. Registration stays available when SMTP is off. In that case Profile reports that verification email is unavailable.
 
-To check live delivery after connecting a provider, register with a mailbox you control. Open the link in the same browser and verify the result in Profile. Use the Profile resend action to check that it arrives too. Local checks used a fake mailbox and confirmed the signed link, expiry, account checks, and resend limit. The readiness check showed no active SMTP or Twilio setup, so live email and SMS delivery remain unverified.
+Local checks used a fake mailbox to verify the signed link, expiry, account checks and resend limit. The local API later sent one real verification email through Gmail SMTP using an isolated test identity. The message appeared in the inbox, and the owner confirmed receipt. For a live account check, register with a mailbox you control and open the link in the same browser to confirm the result in Profile.
 
 ### Account verification changes
 
@@ -34,9 +34,13 @@ To check live delivery after connecting a provider, register with a mailbox you 
 
 ## SMS setup
 
-Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_VERIFY_SERVICE_SID` in the API environment. Configure the Verify service for six-digit SMS codes. In **Profile → SMS sign-in**, enter a mobile number with its country code, re-enter your password, and verify the code. Then log out and sign in again. The password step should show the code form before the customer session opens.
+Set `RASIN_SMS_PROVIDER=infobip` and supply `INFOBIP_BASE_URL`, `INFOBIP_API_KEY`, `INFOBIP_2FA_APPLICATION_ID`, and `INFOBIP_2FA_MESSAGE_ID` in the API environment. Configure a six-digit SMS template and a five-minute PIN lifetime. Use `INFOBIP_SMS_SENDER` if the account requires an explicit sender. The Infobip trial sends only to verified recipients. [Infobip 2FA API](https://www.infobip.com/docs/2fa-service/using-2fa-api)
 
-Phone enrollment is optional. After enrollment the code is required for a fresh customer sign-in. An unavailable provider does not bypass the code. Self-service phone replacement and recovery remain a follow-up. Test with a phone you control when the provider is ready. [Twilio Verify API](https://www.twilio.com/docs/verify/api)
+Existing Twilio installations use the default `twilio` provider with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_VERIFY_SERVICE_SID`. Changing providers requires a fresh code when a challenge is pending. [Twilio Verify API](https://www.twilio.com/docs/verify/api)
+
+In **Profile → SMS sign-in**, enter your phone number with its country code and your current password. Enter the code in Rasin. After enrollment, a fresh sign-in requires a new code before the customer session opens. An unavailable provider does not bypass this requirement.
+
+The local API uses the Infobip trial. The owner confirmed receipt of a real code sent through Rasin’s Infobip adapter. The isolated API tests confirmed enrollment, sign-in, incorrect-code handling, and provider failures with simulated responses. Entering a real code through the Rasin screens remains unverified.
 
 ## Appearance check
 
@@ -46,7 +50,7 @@ Without provider keys, you can still save and reload the email preference and te
 
 ## Verification
 
-- Local `rasinmvp`: installed both additive migrations and confirmed the existing user and transaction counts were unchanged. Live email and SMS are both disabled in the current local setup.
+- Local `rasinmvp`: both additive migrations were installed previously. Gmail SMTP delivery and Infobip SMS receipt were confirmed separately.
 - PHPUnit on `rasinmvp_test`: 71 passed, 592 assertions. Tests use fake mail and Twilio responses.
 - Frontend build: `✓ built in 307ms`. Lint exited 0 with an existing unused-import warning in `AdminLayout.jsx`.
 - Edge fixtures passed at 390px and 1440px for saving email preferences, SMS enrollment and sign-in, read-only controls, app and admin themes, persistence, and OS preference changes. Edge and the test harness exited. No server, scheduler, or queue worker was started.

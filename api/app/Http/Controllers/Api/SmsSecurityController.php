@@ -7,7 +7,6 @@ use App\Http\Requests\Api\StartSmsEnrollmentRequest;
 use App\Http\Requests\Api\VerifySmsCodeRequest;
 use App\Models\User;
 use App\Services\Auth\SmsChallenges;
-use App\Services\Auth\TwilioSmsVerification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,10 +14,7 @@ use Illuminate\Support\Str;
 
 class SmsSecurityController extends Controller
 {
-    public function __construct(
-        private readonly SmsChallenges $challenges,
-        private readonly TwilioSmsVerification $provider,
-    ) {}
+    public function __construct(private readonly SmsChallenges $challenges) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -60,7 +56,7 @@ class SmsSecurityController extends Controller
     private function status(User $user): array
     {
         return [
-            'available' => $this->provider->available(),
+            'available' => $this->challenges->available(),
             'enrolled' => $user->hasSmsOtp(),
             'masked_phone' => $user->hasSmsOtp() ? SmsChallenges::mask($user->sms_phone) : null,
         ];

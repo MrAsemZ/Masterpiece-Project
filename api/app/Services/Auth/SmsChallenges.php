@@ -17,7 +17,15 @@ class SmsChallenges
 
     public const ENROLL = 'sms.enrollment';
 
-    public function __construct(private readonly TwilioSmsVerification $provider) {}
+    public function __construct(
+        private readonly TwilioSmsVerification $twilio,
+        private readonly InfobipSmsVerification $infobip,
+    ) {}
+
+    public function available(): bool
+    {
+        return $this->provider(config('rasin.sms.provider'))?->available() ?? false;
+    }
 
     public function start(Request $request, User $user, string $phone, string $purpose): void
     {
@@ -26,7 +34,10 @@ class SmsChallenges
         $this->throttle('send:phone:'.hash_hmac('sha256', $phone, (string) config('app.key')), 3, 600);
         $this->throttle('send:ip:'.$request->ip(), 15, 600);
 
-        $sid = $this->provider->send($phone);
+        $providerName = config('rasin.sms.provider');
+        $provider = $this->provider($providerName);
+        abort_if($provider === null, 503, 'SMS verification is not available. Try again later.');
+        $sid = $provider->send($phone);
 
         if ($purpose === self::LOGIN) {
             $request->session()->regenerate(true);
@@ -36,6 +47,7 @@ class SmsChallenges
             'password_state' => hash('sha256', $user->getAuthPassword()),
             'phone' => Crypt::encryptString($phone),
             'sid' => $sid,
+            'provider' => $providerName,
             'remember' => $request->boolean('remember'),
             'expires' => now()->timestamp + self::LIFETIME,
         ]);
@@ -67,6 +79,13 @@ class SmsChallenges
 
     public function verify(Request $request, array $challenge, string $purpose, string $code): void
     {
+        $providerName = $challenge['provider'] ?? 'twilio';
+        $provider = $this->provider($providerName);
+        if ($provider === null || $providerName !== config('rasin.sms.provider')) {
+            $request->session()->forget($purpose);
+            abort(409, 'Start a new verification.');
+        }
+
         $id = hash('sha256', $challenge['sid']);
         $used = 'rasin:sms:used:'.$id;
         abort_if(Cache::has($used), 409, 'This verification was already used. Start again.');
@@ -74,7 +93,7 @@ class SmsChallenges
         $this->throttle('check:sid:'.$id, 5, self::LIFETIME);
         $this->throttle('check:ip:'.$request->ip(), 30, self::LIFETIME);
 
-        if (! $this->provider->approved($challenge['sid'], $code)) {
+        if (! $provider->approved($challenge['sid'], $code)) {
             $message = 'The verification code was not accepted.';
             throw new HttpResponseException(response()->json([
                 'message' => $message,
@@ -89,6 +108,15 @@ class SmsChallenges
     public static function mask(string $phone): string
     {
         return '•••• '.substr($phone, -4);
+    }
+
+    private function provider(?string $name): TwilioSmsVerification|InfobipSmsVerification|null
+    {
+        return match ($name) {
+            'twilio' => $this->twilio,
+            'infobip' => $this->infobip,
+            default => null,
+        };
     }
 
     private function throttle(string $key, int $limit, int $seconds): void

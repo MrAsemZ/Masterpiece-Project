@@ -489,6 +489,8 @@ The workspace header has a **Report a problem** action on desktop and a flag but
 
 Build reported `✓ built in 708ms`. Lint exited 0 without diagnostics. Support and impersonation feature tests passed 8 tests and 109 assertions. Browser verification passed 39 checks at 390, 768, and 1440 px through Laravel with disposable SQLite. The temporary browser and fixtures closed. The saved MySQL workspace has not been migrated. Apply only `2026_12_28_000002_create_support_reports_table.php` there to enable submission and the Admin inbox.
 
+In the follow-up check, pointer clicks at 390 and 1440 px submitted a report from Help after preview. Laravel returned `201` for submission and `200` for Admin list, detail, and status update. The Admin detail matched the preview for the issue, attempted action, reply email, customer, page, and captured context. The check used disposable SQLite. A separate schema metadata check confirmed that the local workspace is still missing the `support_reports` table.
+
 ## Workspace footer and two-plan Sandbox Checkout
 
 The report action moved to the shared workspace footer. It still opens the preview from the current page, and closing the dialog returns focus to the footer button.

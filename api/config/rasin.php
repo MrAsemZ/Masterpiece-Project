@@ -15,9 +15,17 @@ return [
         'default_timezone' => env('RASIN_DAILY_DIGEST_TIMEZONE', 'UTC'),
     ],
     'sms' => [
+        'provider' => env('RASIN_SMS_PROVIDER', 'twilio'),
         'account_sid' => env('TWILIO_ACCOUNT_SID'),
         'auth_token' => env('TWILIO_AUTH_TOKEN'),
         'verify_service_sid' => env('TWILIO_VERIFY_SERVICE_SID'),
+        'infobip' => [
+            'base_url' => env('INFOBIP_BASE_URL'),
+            'api_key' => env('INFOBIP_API_KEY'),
+            'application_id' => env('INFOBIP_2FA_APPLICATION_ID'),
+            'message_id' => env('INFOBIP_2FA_MESSAGE_ID'),
+            'sender' => env('INFOBIP_SMS_SENDER'),
+        ],
     ],
     'plaid' => [
         'base_url' => 'https://sandbox.plaid.com',
