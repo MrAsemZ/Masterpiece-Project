@@ -33,11 +33,12 @@ class SupportReportTest extends TestCase
 
         $this->getJson('/api/admin/support-reports?status=new')->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.reply_email', $data['reply_email'])->assertJsonMissingPath('data.0.context');
-        $this->getJson('/api/admin/support-reports/'.$report->id)->assertOk()
+        $detail = $this->getJson('/api/admin/support-reports/'.$report->id)->assertOk()
             ->assertJsonPath('data.description', $data['description'])->assertJsonPath('data.attempted_action', $data['attempted_action'])
             ->assertJsonPath('data.reply_email', $data['reply_email'])->assertJsonPath('data.page', '/app/import')
-            ->assertJsonPath('data.page_title', 'Import')->assertJsonPath('data.context', $data['context'])
+            ->assertJsonPath('data.page_title', 'Import')
             ->assertJsonPath('data.reporter.name', $customer->name)->assertJsonMissingPath('data.request_key');
+        $this->assertEquals($data['context'], $detail->json('data.context'));
 
         $this->assertSame(['page' => '/app/import'], AuditLog::query()->where('action', 'support.report_created')->sole()->after_values);
     }

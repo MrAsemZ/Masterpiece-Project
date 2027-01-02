@@ -8,9 +8,11 @@ use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Middleware\ChallengeSmsLogin;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\CanonicalizeUsername;
@@ -47,6 +49,13 @@ class FortifyServiceProvider extends ServiceProvider
                 'token' => $token,
             ], '', '&', PHP_QUERY_RFC3986);
         });
+
+        VerifyEmail::createUrlUsing(fn ($user): string => rtrim(config('app.url'), '/').URL::temporarySignedRoute(
+            'verification.verify', now()->addMinutes(config('auth.verification.expire', 60)), [
+                'id' => $user->getKey(),
+                'hash' => sha1($user->getEmailForVerification()),
+            ], absolute: false,
+        ));
 
         Fortify::createUsersUsing(CreateNewUser::class);
         Fortify::updateUserProfileInformationUsing(UpdateUserProfileInformation::class);

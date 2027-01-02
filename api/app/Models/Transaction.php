@@ -12,6 +12,7 @@ class Transaction extends Model
 {
     public ?string $suggestionProgress = null;
     public ?string $approvalBlocker = null;
+    public ?array $refundReview = null;
 
     protected $fillable = ['user_id', 'account_id', 'import_batch_id', 'category_id', 'transacted_at', 'description', 'merchant', 'amount_cents', 'fingerprint', 'occurrence_index', 'status', 'plaid_connection_id', 'plaid_transaction_id', 'bank_feed_state', 'review_resolution', 'duplicate_of_transaction_id'];
 
@@ -82,6 +83,7 @@ class Transaction extends Model
     public function account(): BelongsTo { return $this->belongsTo(Account::class); }
     public function importBatch(): BelongsTo { return $this->belongsTo(ImportBatch::class); }
     public function category(): BelongsTo { return $this->belongsTo(Category::class); }
+    public function refundedPurchase(): BelongsTo { return $this->belongsTo(self::class, 'refund_of_transaction_id'); }
     public function suggestions(): HasMany { return $this->hasMany(Suggestion::class); }
     public function pendingSuggestion(): HasOne
     {

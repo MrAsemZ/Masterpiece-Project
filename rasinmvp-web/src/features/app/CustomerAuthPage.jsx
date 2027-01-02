@@ -89,6 +89,7 @@ export default function CustomerAuthPage({ mode }) {
     } finally { setBusy(false); }
   }
   return <CustomerAuthFrame><h1 id="customer-auth-heading">{needsCode ? 'Verify your sign-in' : headings[mode]}</h1><p className="muted">{needsCode ? `Enter the code sent to ${challenge.masked_phone}.` : mode === 'login' ? 'Your books, ready when you are.' : mode === 'register' ? 'Start with your business details.' : 'Use the email address on your account.'}</p>
+    {mode === 'login' && params.get('email_verification') === 'signin' && <p className="customer-auth-notice">Sign in, then reopen the verification link in this browser.</p>}
     {needsCode ? <form ref={form} onSubmit={submit} className="customer-auth-form" key="sms-code">
       <Field errors={fields} label="Verification code" ref={codeInput} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} />
       {error && <p className="form-error" role="alert">{error}</p>}

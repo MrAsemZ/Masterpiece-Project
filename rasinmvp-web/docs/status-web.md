@@ -715,3 +715,10 @@ Build reported `✓ built in 849ms` and lint exited 0 without diagnostics. Edge 
 
 Edge passed 14 targeted checks each at 390, 768, and 1440 px. The two move requests in each isolated fixture returned `200`, moved both items out of Needs attention, and created zero journal entries. The fit and placement were checked with More both absent and expanded. The temporary browser and fixtures closed. The production build reported `✓ built in 696ms` and lint exited 0 without diagnostics.
 
+## Review Queue category suggestions
+
+- `src/features/app/ReviewPage.jsx` removes the separate rejection action. A suggested category is selected for review regardless of confidence, and the customer can approve it or pick another category directly.
+- `src/features/app/mockConfig.js` removes the unused customer UI request mapping for rejection.
+
+Build reported `✓ built in 587ms` and lint exited 0 without diagnostics. Edge exercised a preselected 74% suggestion, approved a new category for it, approved a 97% suggestion as offered, and confirmed an untouched 88% suggestion stayed selected. The two approval requests returned `200` at 390, 768, and 1440 px. The isolated ledgers each contained two postings and zero rejections. The temporary browser and all fixtures closed.
+

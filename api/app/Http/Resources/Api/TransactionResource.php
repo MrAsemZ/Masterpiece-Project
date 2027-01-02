@@ -23,6 +23,7 @@ class TransactionResource extends JsonResource
             'transacted_at' => $this->transacted_at->toDateString(),
             'category' => $this->category?->only(['id', 'name']),
             'posted_account_id' => $this->whenHas('posted_account_id'),
+            'refund_of_transaction_id' => $this->when($this->refund_of_transaction_id !== null, fn () => $this->refund_of_transaction_id),
         ] + ($automaticApproval ? ['auto_approval' => $automaticApproval->after_values] : [])
             + ($inspection ? ['removed' => $this->bank_feed_state === 'removed'] : []) + ($history ? [
             'possible_overlap' => (bool) $this->possible_overlap,

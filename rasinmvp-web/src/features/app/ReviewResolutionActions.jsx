@@ -23,6 +23,32 @@ export function ReviewAccountFilter({ accounts, selected, disabled, onChange }) 
   </label>;
 }
 
+export function VendorRefundReview({ purchases, locked, busy, onRecord }) {
+  const [purchaseId, setPurchaseId] = useState('');
+
+  return <section className="review-resolution" aria-label="Vendor refund">
+    {purchases.length > 0 ? <form className="review-source-form" onSubmit={event => {
+      event.preventDefault();
+      if (purchaseId && !locked) onRecord(Number(purchaseId));
+    }}>
+      <label>Original purchase
+        <select value={purchaseId} disabled={locked} onChange={event => setPurchaseId(event.target.value)}>
+          <option value="">Choose the purchase this refund covers</option>
+          {purchases.map(purchase => <option key={purchase.id} value={purchase.id}>
+            {purchase.date} · {purchase.description} · {purchase.category}
+          </option>)}
+        </select>
+      </label>
+      <p className="review-path-hint">The refund goes back to the original expense category.</p>
+      <ActionButton type="submit" variant="primary" disabled={locked || !purchaseId}>
+        {busy ? 'Recording…' : 'Record refund'}
+      </ActionButton>
+    </form> : <p className="review-attention" role="status">
+      No original purchase is ready to match. Check that the full purchase was approved on the same card this year.
+    </p>}
+  </section>;
+}
+
 export function ReviewResolutionActions({ item, accounts, blocker, fixSource, locked, onResolve, approval, secondary }) {
   const [accountId, setAccountId] = useState('');
   const { transaction, duplicate_match: match } = item;

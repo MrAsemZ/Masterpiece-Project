@@ -3,7 +3,7 @@ import { CreditCard, KeyRound, Mail, Smartphone, UserRound } from 'lucide-react'
 import { useAuth } from '../auth/useAuth';
 import { appRequest } from './client';
 import { BillingSection } from './BillingSection';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ActionButton, SampleNotice } from './shared';
 import { useCustomer } from './useCustomer';
 import { NotificationSettings } from './NotificationSettings';
@@ -13,13 +13,32 @@ import './guides.css';
 export default function ProfilePage() {
   const { auth, refresh } = useAuth();
   const { readOnly } = useCustomer();
+  const [params] = useSearchParams();
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const emailVerified = auth?.user.email_verified;
+  const verificationAvailable = auth?.user.email_verification_available;
 
   function feedbackFor(kind) {
     if (feedback?.kind !== kind) return null;
     return feedback.error ? <p className="form-error" role="alert">{feedback.error}</p>
       : <p className="profile-feedback" role="status">{feedback.notice}</p>;
+  }
+
+  async function sendVerification() {
+    if (busy || readOnly || emailVerified || !verificationAvailable) return;
+    setBusy('emailVerification');
+    setFeedback(null);
+    try {
+      const response = await appRequest('sendAccountEmailVerification');
+      if (response?.verified) await refresh();
+      setFeedback({ kind: 'emailVerification', notice: response?.verified
+        ? 'Your email address is verified.' : 'Check your inbox for the verification link.' });
+    } catch (cause) {
+      setFeedback({ kind: 'emailVerification', error: cause instanceof Error ? cause.message : 'Could not send the verification link.' });
+    } finally {
+      setBusy('');
+    }
   }
 
   async function save(event, kind) {
@@ -67,9 +86,21 @@ export default function ProfilePage() {
           <SampleNotice endpoint="profileUpdate" />
           <fieldset disabled={readOnly || !!busy}>
             <label>Full name<input name="name" autoComplete="name" required defaultValue={auth?.user.name ?? ''} /></label>
-            <label>Email address<input type="email" autoComplete="email" readOnly value={auth?.user.email ?? ''} /><small>Email changes are not part of this profile form.</small></label>
+            <label>Email address<input type="email" autoComplete="email" readOnly value={auth?.user.email ?? ''} />
+              {!readOnly && <small>{emailVerified ? 'Verified' : 'Unverified'}</small>}
+            </label>
             <label>Business name<input name="business_name" required maxLength={255} autoComplete="organization" defaultValue={auth?.user.business_name ?? ''} /></label>
           </fieldset>
+          {!readOnly && !emailVerified && <div className="support-actions">
+            {verificationAvailable ? <ActionButton type="button" disabled={!!busy} onClick={sendVerification}>
+              {busy === 'emailVerification' ? 'Sending…' : 'Send verification email'}
+            </ActionButton> : <small className="muted">Verification email is unavailable right now.</small>}
+          </div>}
+          {!readOnly && params.get('email_verification') === 'invalid' && !emailVerified && !feedback &&
+            <p className="form-error" role="alert">This link expired or belongs to another account. Request a new link.</p>}
+          {!readOnly && params.get('email_verification') === 'complete' && emailVerified && !feedback &&
+            <p className="profile-feedback" role="status">Your email address is verified.</p>}
+          {feedbackFor('emailVerification')}
           {feedbackFor('profileUpdate')}
           <ActionButton type="submit" disabled={!!busy}>{busy === 'profileUpdate' ? 'Saving…' : 'Save changes'}</ActionButton>
         </form>

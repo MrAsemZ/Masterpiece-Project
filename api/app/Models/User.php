@@ -2,8 +2,9 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\Auth\AccountEmailDelivery;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'sms_phone', 'sms_phone_verified_at'])]
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, HasApiTokens;
@@ -54,6 +55,11 @@ class User extends Authenticatable
     public function hasSmsOtp(): bool
     {
         return ! $this->is_admin && $this->sms_phone_verified_at !== null && $this->sms_phone !== null;
+    }
+
+    public function sendEmailVerificationNotification(): void
+    {
+        app(AccountEmailDelivery::class)->send($this);
     }
 
     public function scopeCustomers(Builder $query): Builder

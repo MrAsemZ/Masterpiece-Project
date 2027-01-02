@@ -20,6 +20,8 @@ export interface SessionResponse {
     id: number;
     name: string;
     email: string;
+    email_verified?: boolean;
+    email_verification_available?: boolean;
     business_name: string | null;
     is_admin: boolean;
   };
@@ -139,6 +141,7 @@ export interface PurchaseRule {
 
 export interface Transaction {
   auto_approval?: { rule_id: number; kind: PurchaseRule['kind'] };
+  refund_of_transaction_id?: number;
   suggestion?: ReviewItem['suggestion'];
   suggestion_state?: SuggestionState;
   possible_overlap?: boolean;
@@ -157,6 +160,7 @@ export interface Transaction {
 }
 
 export interface ReviewItem {
+  refund_review?: { purchases: { id: number; date: DateOnly; description: string; category: string }[] };
   suggestion_state: SuggestionState;
   can_request_suggestion: boolean;
   can_change_source: boolean;

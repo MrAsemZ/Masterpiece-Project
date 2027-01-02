@@ -82,7 +82,7 @@ function RuleCard({ rule, reload, onEdit, categoryLabel }) {
           onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>
           <AlertDialog.Title className="dialog-title">Enable auto-approval?</AlertDialog.Title>
           <AlertDialog.Description className="dialog-description">
-            {match}. {result} The rule applies to new purchases dated from the next UTC day. Possible duplicates and bank corrections stay in Review.
+            {match}. {result} New matching purchases dated today or later go straight to Transactions. Possible duplicates and bank corrections stay in Review.
           </AlertDialog.Description>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="dialog-actions">

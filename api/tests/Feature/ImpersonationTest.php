@@ -13,6 +13,7 @@ class ImpersonationTest extends TestCase
 
     public function test_admin_cannot_start_impersonation_for_any_target(): void
     {
+        config(['app.debug' => false]);
         [$admin, $user] = $this->createAdminAndUser();
         $this->withHeader('Origin', 'http://localhost:5173');
         $this->postJson('/login', ['email' => $admin->email, 'password' => 'password'])->assertSuccessful();
@@ -28,13 +29,16 @@ class ImpersonationTest extends TestCase
 
     public function test_legacy_session_exposes_only_a_preview_marker_and_can_return_to_admin(): void
     {
+        config(['app.debug' => false]);
         [$admin, $user] = $this->createAdminAndUser();
         $this->withLegacySession($admin, $user);
         $before = AuditLog::count();
         $this->getJson('/api/user')->assertOk()->assertJsonPath('impersonating.read_only', true)
             ->assertJsonPath('user.id', 0)->assertJsonPath('user.email', '')
             ->assertJsonPath('user.business_name', '')->assertJsonMissing(['name' => $user->name]);
-        foreach (['dashboard', 'chart-of-accounts', 'accounts', 'transactions', 'tax-estimate', 'review-queue', 'billing', 'admin/users'] as $path) {
+        $protected = ['dashboard', 'chart-of-accounts', 'accounts', 'transactions', 'tax-estimate?year=2026&scenario=single_business_2026',
+            'review-queue', 'billing', 'admin/users'];
+        foreach ($protected as $path) {
             $this->getJson('/api/'.$path)->assertForbidden()->assertExactJson(['message' => 'Customer impersonation is paused.']);
         }
         $this->postJson('/api/categories', ['name' => 'Blocked', 'kind' => 'expense'])->assertForbidden();

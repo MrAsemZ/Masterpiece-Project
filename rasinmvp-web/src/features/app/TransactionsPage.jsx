@@ -190,7 +190,7 @@ export default function TransactionsPage() {
             </details>}
             {item.possible_overlap && !item.review_resolution && <small className="ir-block">Possible duplicate · review individually</small>}
           </div></td>
-          <td data-label="Status">{item.removed && <strong className="ir-block">Removed by bank</strong>}{item.needs_attention && <strong className="ir-block">Bank change · needs review</strong>}<span className={`ir-status ${item.status}`}>{item.status === 'approved' ? <><Check size={14} aria-hidden="true"/> {item.auto_approval ? 'Approved by rule' : 'Approved'}</> : <><Clock3 size={14} aria-hidden="true"/> {item.review_resolution === 'duplicate' ? 'Duplicate excluded'
+          <td data-label="Status">{item.removed && <strong className="ir-block">Removed by bank</strong>}{item.needs_attention && <strong className="ir-block">Bank change · needs review</strong>}<span className={`ir-status ${item.status}`}>{item.status === 'approved' ? <><Check size={14} aria-hidden="true"/> {item.refund_of_transaction_id ? 'Refund recorded' : item.auto_approval ? 'Approved by rule' : 'Approved'}</> : <><Clock3 size={14} aria-hidden="true"/> {item.review_resolution === 'duplicate' ? 'Duplicate excluded'
             : item.review_resolution === 'matched' ? 'Matched to existing entry' : item.review_resolution === 'zero_amount' ? 'Zero amount excluded'
               : item.review_resolution === 'reconciliation' ? 'Needs reconciliation' : 'Pending review'}</>}</span>
             {item.auto_approval && <small className="ir-block">{['meals', 'ai_category'].includes(item.auto_approval.kind) ? 'AI confidence rule' : 'Exact-match rule'}</small>}</td>

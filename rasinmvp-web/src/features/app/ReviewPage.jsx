@@ -7,7 +7,7 @@ import { inProgress, pollSuggestions, suggestionLabel, suggestionOriginLabel } f
 import { money, useAppData, usePagedData } from './data';
 import { useCustomer } from './useCustomer';
 import { ReviewDialog, ReviewPostingPaths } from './ReviewDialogs';
-import { ReviewResolutionActions } from './ReviewResolutionActions';
+import { ReviewResolutionActions, VendorRefundReview } from './ReviewResolutionActions';
 import { ReviewToolbar } from './ReviewToolbar';
 import { useAccountPaths } from './useAccountPaths';
 import './import-review.css';
@@ -19,15 +19,16 @@ function chosen(item, selected) {
 
 function bulkBlocker(item, selected, availableCategories) {
   const { transaction, suggestion, possible_overlap, revision } = item;
-  const categoryId = suggestion?.category?.id;
+  const categoryId = transaction.category_id ?? suggestion?.category?.id;
   if (possible_overlap) return 'Possible duplicates need individual review.';
   if (transaction.needs_attention || transaction.removed) return 'Resolve the bank change before approving.';
   if (transaction.amount_cents === 0) return 'Transactions with a zero amount need individual review.';
-  if (!categoryId || suggestion.confidence_band !== 'high') return 'There is no high-confidence category suggestion.';
-  if (chosen(item, selected) !== categoryId || (transaction.category_id ?? categoryId) !== categoryId) {
-    return 'Approve category changes individually.';
+  if (inProgress(item.suggestion_state)) return 'Rasin AI is still checking this purchase.';
+  if (!categoryId || suggestion?.confidence_band !== 'high') return 'There is no high-confidence category suggestion.';
+  if (chosen(item, selected) !== categoryId) {
+    return 'Save the category change before batch approval.';
   }
-  if (!availableCategories.has(categoryId)) return 'The suggested category is unavailable.';
+  if (!availableCategories.has(categoryId)) return 'The category is unavailable.';
   if (revision?.length !== 64) return 'Refresh the review queue to confirm this suggestion.';
   return item.approval_blocker ?? null;
 }
@@ -37,7 +38,7 @@ function sameBulkSelection(current, confirmed, pathsFor) {
     const previous = confirmed[index];
     const paths = pathsFor(item);
     return item.transaction.id === previous.transaction.id && item.revision === previous.revision &&
-      item.suggestion.category.id === previous.suggestion.category.id &&
+      (item.transaction.category_id ?? item.suggestion?.category?.id) === previous.categoryId &&
       paths.source === previous.paths.source && paths.destination === previous.paths.destination;
   });
 }
@@ -174,12 +175,18 @@ export default function ReviewPage() {
     refetchOnReconnect: !paused,
     refetchInterval: () => paused || !items.some(item => inProgress(item.suggestion_state)) ? false : 5000,
   });
+  const group = useAppData('review', { ...filters, merchant: dialog?.merchant, per_page: 100 }, {
+    enabled: dialog?.type === 'merchant',
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+  });
   const firstReady = isPending ? items.find(item =>
     (item.transaction.category_id || item.suggestion?.category?.id) && !item.approval_blocker
     && !item.possible_overlap && !item.transaction.needs_attention && item.transaction.amount_cents !== 0) : null;
   const current = items.find(item => item.transaction.id === activeId) ?? firstReady ?? items[0];
   const transaction = current?.transaction;
   const suggestion = current?.suggestion;
+  const refundReview = canResolve ? current?.refund_review : null;
   const chosenId = current ? chosen(current, selected) : 0;
   const categoryById = new Map(categories.data?.data.map(entry => [entry.id, entry]));
   const category = categoryById.get(chosenId);
@@ -196,12 +203,8 @@ export default function ReviewPage() {
   const destination = accountList.find(account => account.id === category?.record_account_id);
   const fixSource = sourceAccount?.type === 'liability' && destination?.type === 'equity';
   const categoryBlocker = canResolve && transaction ? approvalBlocker() : null;
-  const merchant = merchantKey(transaction?.merchant);
-  const matchingPurchases = isPending && merchant && category?.kind === 'expense'
-    ? items.filter(item => merchantKey(item.transaction.merchant) === merchant
-      && item.transaction.amount_cents < 0 && !item.transaction.needs_attention && !item.possible_overlap)
-    : [];
-  const canCategorizeTogether = matchingPurchases.length >= 2 && matchingPurchases.includes(current);
+  const canCategorizeTogether = isPending && merchantKey(transaction?.merchant)
+    && transaction.amount_cents < 0 && !transaction.needs_attention && !current.possible_overlap;
 
   function approvalBlocker() {
     if (transaction.needs_attention) return 'The bank changed this transaction. Check it against the current statement before posting.';
@@ -225,7 +228,7 @@ export default function ReviewPage() {
   }
 
   function bulkPaths(item) {
-    return postingPaths(item.transaction, categoryById.get(item.suggestion.category.id));
+    return postingPaths(item.transaction, categoryById.get(item.transaction.category_id ?? item.suggestion?.category?.id));
   }
 
   // Pin the first visible ID before a background response can change the order.
@@ -265,10 +268,12 @@ export default function ReviewPage() {
 
   function openDialog(type, trigger) {
     setError('');
-    const purchases = type === 'bulk' ? high.map(item => ({ ...item, paths: bulkPaths(item) }))
+    const purchases = type === 'bulk' ? high.map(item => ({
+      ...item, paths: bulkPaths(item), categoryId: item.transaction.category_id ?? item.suggestion?.category?.id,
+    }))
       : type === 'reconcile' ? items : null;
     if (type === 'merchant') {
-      setDialog({ type, trigger, category, purchases: matchingPurchases, merchant: transaction.merchant, transactionId: transaction.id });
+      setDialog({ type, trigger, category, merchant: transaction.merchant });
       return;
     }
     setDialog({ type, trigger, title: reviewViews[view], category: type === 'confirm' ? category : null, purchases });
@@ -332,31 +337,26 @@ export default function ReviewPage() {
   }
 
   function decide(action) {
-    const rejecting = action === 'reject';
-    if (!current || (rejecting ? !suggestion : !category)) return;
+    if (!current || !category || !canResolve || refundReview) return;
     const { id, merchant, description, amount_cents } = transaction;
     const approving = action === 'approve';
-    if (!canResolve || (rejecting && !isPending) || (approving && categoryBlocker)) return;
-    const body = rejecting ? { suggestion_id: suggestion.id } : { category_id: chosenId };
-
-    if (!rejecting) body.revision = current.revision;
+    if (approving && categoryBlocker) return;
+    const body = { category_id: chosenId, revision: current.revision };
 
     return submit(action, async () => {
       const response = await appRequest(action, body, { id });
       const confirmed = response?.transaction;
       if (confirmed?.id !== id || confirmed.status !== (approving ? 'approved' : 'pending') ||
-          confirmed.category_id !== (rejecting ? null : chosenId)) {
+          confirmed.category_id !== chosenId) {
         throw new Error('Could not confirm the change. Refresh your books before trying again.');
       }
       if (approving) {
         pendingFocus.current = true;
         setReceipt({ text: (merchant || description) + ' approved. ' + money(amount_cents) + ' · ' + category.name, approved: true });
-      } else if (rejecting) {
-        setReceipt({ text: 'Suggestion rejected. Choose a category to continue.' });
       } else {
         setReceipt({ text: 'Category saved. This transaction is still waiting for approval.' });
       }
-      await refresh();
+      await Promise.all([refresh(), checkBulk && bulk.reload()]);
       setSelected(value => {
         const next = { ...value };
         delete next[id];
@@ -370,7 +370,7 @@ export default function ReviewPage() {
     const ids = dialog.purchases.map(item => item.transaction.id);
     return submit('bulk', async () => {
       const expected = Object.fromEntries(dialog.purchases.map(item => [
-        item.transaction.id, { revision: item.revision, category_id: item.suggestion.category.id },
+        item.transaction.id, { revision: item.revision, category_id: item.categoryId },
       ]));
       let response;
       try {
@@ -386,7 +386,7 @@ export default function ReviewPage() {
       pendingFocus.current = true;
       setReceipt({ text: `${ids.length} transactions approved.`, approved: true });
       setDialog(null);
-      await refresh();
+      await Promise.all([refresh(), bulk.reload()]);
     });
   }
 
@@ -415,6 +415,20 @@ export default function ReviewPage() {
     });
   }
 
+  function recordRefund(purchaseId) {
+    return submit('refund', async () => {
+      const { transaction: saved } = await appRequest('reviewResolution', {
+        action: 'record_refund', revision: current.revision, original_purchase_id: purchaseId,
+      }, { id: transaction.id });
+      if (saved?.id !== transaction.id || saved.status !== 'approved' || saved.refund_of_transaction_id !== purchaseId) {
+        throw new Error('Could not confirm the refund. Refresh your books before trying again.');
+      }
+      pendingFocus.current = true;
+      setReceipt({ text: `Refund recorded in ${saved.category.name}.`, approved: true });
+      await Promise.all([refresh(), checkBulk && bulk.reload()]);
+    });
+  }
+
   function moveToReconciliation(ids) {
     return submit('reconcile', async () => {
       const expected = Object.fromEntries(dialog.purchases.filter(({ transaction }) => ids.includes(transaction.id))
@@ -440,32 +454,40 @@ export default function ReviewPage() {
     });
   }
 
-  function categorizePurchases(ids, remember) {
+  function categorizePurchases(ids, categoryId, remember) {
     return submit('categorize', async () => {
-      const { purchases, category, merchant: name } = dialog;
+      const { merchant: name } = dialog;
+      const purchases = group.data?.data ?? [];
       const expected = Object.fromEntries(purchases.filter(item => ids.includes(item.transaction.id))
         .map(item => [item.transaction.id, item.revision]));
-      const result = await appRequest('reviewCategories', { transaction_ids: ids, category_id: category.id, expected });
-      const saved = result?.updated_transaction_ids;
-      if (!Array.isArray(saved) || saved.length !== ids.length || !ids.every(id => saved.includes(id))) {
-        throw new Error('Could not confirm the saved categories. Refresh the review queue.');
+      let result;
+      try {
+        result = await appRequest('reviewCategories', { transaction_ids: ids, category_id: categoryId, expected, approve: true });
+      } catch (cause) {
+        if ([404, 409].includes(cause.status)) {
+          setDialog(null);
+          await refresh();
+        }
+        throw cause;
       }
-      let text = `Category saved for ${ids.length} purchases.`;
+      if (!bulkMatches(result, ids)) throw new Error('Could not confirm the approvals. Refresh your books before trying again.');
+      let text = `${ids.length} purchases approved.`;
       if (remember) {
         try {
           const rules = await appRequest('merchantRules');
           const existing = rules.data.find(rule => merchantKey(rule.merchant) === merchantKey(name));
-          if (existing) await appRequest('merchantRuleUpdate', { category_id: category.id, enabled: true }, { id: existing.id });
-          else await appRequest('ruleCreate', { category_id: category.id, merchant: name });
-          text += ' Category remembered for future purchases.';
+          if (existing) await appRequest('merchantRuleUpdate', { category_id: categoryId, enabled: true }, { id: existing.id });
+          else await appRequest('ruleCreate', { category_id: categoryId, merchant: name });
+          text += ' Category saved as a suggestion for future purchases.';
         } catch {
           text += ' Could not save the rule for future purchases.';
         }
       }
       setSelected(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.includes(Number(id)))));
-      setReceipt({ text });
+      pendingFocus.current = true;
+      setReceipt({ text, approved: true });
       setDialog(null);
-      await refresh();
+      await Promise.all([refresh(), checkBulk && bulk.reload()]);
     });
   }
 
@@ -514,23 +536,19 @@ export default function ReviewPage() {
   const matching = queue.data?.total;
   const Direction = transaction?.amount_cents > 0 ? ArrowDownLeft : transaction?.amount_cents < 0 ? ArrowUpRight : ReceiptText;
   const changedCategory = current && chosenId !== (transaction.category_id ?? suggestion?.category?.id ?? 0);
-  const approval = canResolve && !categoryBlocker && <ActionButton
+  const approval = canResolve && !refundReview && !categoryBlocker && <ActionButton
     className={current?.duplicate_match ? undefined : 'ir-primary'} disabled={locked || !category}
     onClick={event => { if (event.detail < 2) decide('approve'); }}>
     {working === 'approve' ? 'Approving…' : <><Check size={17} aria-hidden="true" />
       {current?.duplicate_match ? 'Keep both and approve' : 'Approve transaction'}</>}
   </ActionButton>;
   const secondary = [
-    category && transaction.category_id !== chosenId && (!categoryBlocker || changedCategory) && <ActionButton key="save" disabled={locked}
+    !refundReview && category && transaction.category_id !== chosenId && (!categoryBlocker || changedCategory) && <ActionButton key="save" disabled={locked}
       onClick={() => decide('reviewCategory')}>{working === 'reviewCategory' ? 'Saving…' : 'Save category for later'}</ActionButton>,
-    isPending && suggestion?.category && <ActionButton key="reject" disabled={locked}
-      onClick={() => decide('reject')}>{working === 'reject' ? 'Rejecting…' : 'Reject suggestion'}</ActionButton>,
-    canCategorizeTogether && <ActionButton key="merchant" disabled={locked}
-      onClick={event => openDialog('merchant', event.currentTarget)}>Apply category to matching purchases</ActionButton>,
   ].filter(Boolean);
-  const resolutionFirst = canResolve && Boolean(categoryBlocker || current?.duplicate_match);
+  const resolutionFirst = canResolve && !refundReview && Boolean(categoryBlocker || current?.duplicate_match);
   const resolutionActions = current && <ReviewResolutionActions key={current.revision} item={current}
-    accounts={accounts} blocker={categoryBlocker} fixSource={fixSource} locked={locked} onResolve={resolve}
+    accounts={accounts} blocker={refundReview ? null : categoryBlocker} fixSource={fixSource} locked={locked} onResolve={resolve}
     approval={approval} secondary={secondary} />;
 
   function changeView(key) {
@@ -544,7 +562,7 @@ export default function ReviewPage() {
 
   return <section className="ir-page review-ledger" aria-busy={changing} onKeyDown={keyboard}>
     <header className="review-header">
-      <div><h1>Review transactions</h1><p>{isPending ? 'Check the category, then approve.'
+      <div><h1>Review transactions</h1><p>{isPending ? 'Approve ready transactions together or open one to check its category.'
         : canResolve ? 'Fix a statement account, match a posting, or choose a category.' : 'Find transactions you matched or excluded.'}</p></div>
     </header>
     {from && to && <div className="review-date-filter"><span>{from} through {to}</span>
@@ -602,11 +620,15 @@ export default function ReviewPage() {
             </strong>
           </div>
           {transaction.merchant && transaction.description !== transaction.merchant && <p className="review-description">{transaction.description}</p>}
+          {canCategorizeTogether && <ActionButton disabled={locked} onClick={event => openDialog('merchant', event.currentTarget)}>
+            Review matching purchases
+          </ActionButton>}
           {resolutionFirst && <>
             <p className="review-history-source">Statement account · {sourceAccount?.name ?? 'Account unavailable'}</p>
             {resolutionActions}
           </>}
-          {canResolve ? <>
+          {refundReview ? <VendorRefundReview key={current.revision} purchases={refundReview.purchases}
+            locked={locked} busy={working === 'refund'} onRecord={recordRefund} /> : canResolve ? <>
           <div className="review-picker">
             <label htmlFor="review-category">Category</label>
             {changedCategory ? <span>Unsaved</span> : transaction.category_id && <span>Saved</span>}
@@ -662,7 +684,7 @@ export default function ReviewPage() {
         ? from && to ? 'No pending transactions in this period' : 'Your queue is clear'
         : view === 'reconciliation' ? 'Nothing needs attention' : 'No excluded or matched transactions'}</h2>
       <p>{accountFilter ? 'Clear the account filter to see other statement accounts.'
-        : isPending ? 'New transactions will appear here after a bank sync or CSV import.'
+        : isPending ? 'New transactions that need a decision will appear here after a bank sync or CSV import.'
         : 'Transactions you move here from Review will appear in this list.'}</p>
       {accountFilter && <button type="button" className="button button-secondary"
         onClick={() => changeFilter(next => next.delete('account_id'))}>Clear account filter</button>}
@@ -671,7 +693,8 @@ export default function ReviewPage() {
       <Link to="/app">Back to dashboard</Link>
       {!receipt?.approved && <Link to="/app/transactions">View transactions</Link>}
     </section>}
-    {dialog && <ReviewDialog dialog={dialog} busy={busy} error={error} changed={changed} accounts={accounts}
+    {dialog && <ReviewDialog dialog={dialog} busy={busy} error={error} changed={changed} accounts={accounts} group={group}
+      expenseCategories={[...categoryById.values()].filter(entry => entry.kind === 'expense' && entry.is_active !== false)}
       onRestore={restoreFocus} onClose={() => { setError(''); setDialog(null); }}
       onSave={saveSettings} onConfirm={approveBulk} onCategorize={categorizePurchases}
       onMove={moveToReconciliation}>{list}{pagination}</ReviewDialog>}

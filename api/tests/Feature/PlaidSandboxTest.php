@@ -130,8 +130,8 @@ class PlaidSandboxTest extends TestCase
         $customer = User::factory()->create();
         $other = User::factory()->create();
         $connection = $this->connection($customer);
-        $secondConnection = $this->connection($customer);
-        $foreignConnection = $this->connection($other);
+        $secondConnection = $this->connection($customer, itemId: 'fixture-second-item');
+        $foreignConnection = $this->connection($other, itemId: 'fixture-foreign-item');
         $accounts = [
             ['account_id' => 'bank-checking', 'name' => 'Studio Checking', 'type' => 'depository'],
             ['account_id' => 'bank-card', 'name' => 'Studio Card', 'type' => 'credit'],
@@ -228,10 +228,10 @@ class PlaidSandboxTest extends TestCase
         Queue::assertPushed(SyncPlaidConnection::class, 1);
     }
 
-    private function connection(User $customer, ?string $cursor = null): PlaidConnection
+    private function connection(User $customer, ?string $cursor = null, string $itemId = 'fixture-item'): PlaidConnection
     {
         return PlaidConnection::create([
-            'user_id' => $customer->id, 'item_id' => 'fixture-item', 'access_token' => 'fixture-access', 'cursor' => $cursor,
+            'user_id' => $customer->id, 'item_id' => $itemId, 'access_token' => 'fixture-access', 'cursor' => $cursor,
         ]);
     }
 

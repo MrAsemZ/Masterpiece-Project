@@ -10,6 +10,8 @@ class LedgerAccountResolver
 {
     private const EQUITY_CODE = '3000';
 
+    public function __construct(private VendorRefundLink $refunds) {}
+
     // Check the final category and direction before committing the approval.
     // A payment between accounts or a refund needs more evidence than a category.
     public function unsupportedReason(Transaction $transaction, Category $category, Account $source): ?string
@@ -20,6 +22,11 @@ class LedgerAccountResolver
 
         if ($transaction->bank_feed_state !== null) {
             return 'Resolve the bank feed change before approving this transaction.';
+        }
+
+        if ($transaction->refund_of_transaction_id !== null) {
+            return $source->type === 'liability' && $this->refunds->expenseAccountId($transaction, $category) !== null
+                ? null : 'Match this refund to its original card purchase before recording it.';
         }
 
         if ($category->kind === 'excluded' && ! $this->isOwnerWithdrawal($category)) {
@@ -50,9 +57,19 @@ class LedgerAccountResolver
         abort_unless($source->is_active && in_array($source->type, ['asset', 'liability'], true), 409,
             'An active bank or card account is required.');
 
-        $reason = $this->unsupportedReason($transaction, $category, $source);
+        $reason = $transaction->refund_of_transaction_id === null && VendorRefundLink::isCredit($transaction)
+            ? 'Match this refund to its original card purchase before recording it.'
+            : $this->unsupportedReason($transaction, $category, $source);
         if ($reason !== null) {
             throw UnsupportedPosting::withMessages(['category_id' => $reason]);
+        }
+
+        if ($transaction->refund_of_transaction_id !== null) {
+            $counter = $accounts->where('type', 'expense')->where('category_id', $category->id)
+                ->sharedLock()->find($this->refunds->expenseAccountId($transaction, $category));
+            abort_unless($counter, 409, 'The original expense account is unavailable.');
+
+            return [$source, $counter];
         }
 
         // Explicit descriptions of multi-part movements can only block a new posting.
@@ -80,8 +97,11 @@ class LedgerAccountResolver
 
     // Validate the original posting without requiring an old account to still be active.
     // Closing an account later must leave its recorded amounts in the books.
-    public function matches(Category $category, Account $counter): bool
+    public function matches(Category $category, Account $counter, ?Transaction $transaction = null): bool
     {
+        if ($transaction?->refund_of_transaction_id !== null && $counter->id !== $this->refunds->expenseAccountId($transaction, $category)) {
+            return false;
+        }
         if ($category->kind === 'excluded') {
             return $this->isOwnerWithdrawal($category) && $counter->type === 'equity'
                 && $counter->code === self::EQUITY_CODE && $counter->category_id === null;

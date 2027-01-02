@@ -1,4 +1,4 @@
-# Daily email, SMS sign-in, and appearance
+# Account verification, daily email, SMS sign-in, and appearance
 
 Customers can opt in to a daily email summary in **Profile → Daily email** and select their time zone. The email reports counts of new transactions, AI and rule suggestions, accepted suggestions, and categories changed before approval. It contains no amounts, merchant names, or transaction descriptions. Days without activity are skipped.
 
@@ -7,6 +7,30 @@ Customers can opt in to a daily email summary in **Profile → Daily email** and
 Keep `RASIN_DAILY_DIGEST_ENABLED` off until SMTP is ready. Set Laravel’s `MAIL_MAILER` to `smtp`, supply the server details, credentials, and sender address in the API environment, then enable the digest flag. Set `RASIN_DAILY_DIGEST_TIMEZONE` if you want a different default from UTC. The customer’s saved time zone takes precedence.
 
 Run the Laravel scheduler in the deployed environment. The `rasin:digest` command checks every five minutes and sends for the completed local day from 00:05 through 01:04. A delivery claim prevents repeated sends for the same customer/date even if the command runs again. Failed or interrupted send attempts are recorded and do not retry automatically.
+
+## Account email verification
+
+When SMTP is available, signup sends a verification email. The link expires after 60 minutes by default and requires the customer to be signed in to the matching account. If it opens in a browser without a session, sign in there and reopen it. **Profile → Account details** shows the verified status. Select **Send verification email** to request another link. Customers can use their workspace while their email is still unverified. [Laravel email verification](https://laravel.com/docs/13.x/verification)
+
+Verification uses the existing `email_verified_at` field. Set `APP_URL` to the public API origin and `FRONTEND_URL` to the site origin. On a local setup those origins are `http://localhost:8000` and `http://localhost:5173` respectively. Account links use the SMTP transport and do not use the daily digest flag. Registration stays available when SMTP is off. In that case Profile reports that verification email is unavailable.
+
+To check live delivery after connecting a provider, register with a mailbox you control. Open the link in the same browser and verify the result in Profile. Use the Profile resend action to check that it arrives too. Local checks used a fake mailbox and confirmed the signed link, expiry, account checks, and resend limit. The readiness check showed no active SMTP or Twilio setup, so live email and SMS delivery remain unverified.
+
+### Account verification changes
+
+- `api/app/Services/Auth/AccountEmailDelivery.php` sends the verification notification when delivery is available.
+- `api/app/Models/User.php` enables Laravel’s normal signup verification notification.
+- `api/app/Providers/FortifyServiceProvider.php` generates signed links using the configured API origin.
+- `api/app/Http/Requests/Auth/VerifyAccountEmailRequest.php` checks the signature and matching session.
+- `api/app/Http/Controllers/Auth/AccountEmailVerificationController.php` confirms and resends verification.
+- `api/routes/web.php` registers the link handler.
+- `api/routes/api.php` exposes the verified state and resend action in the authenticated customer workspace.
+- `rasinmvp-web/src/features/app/ProfilePage.jsx` shows the verified state and resend feedback.
+- `rasinmvp-web/src/features/app/CustomerAuthPage.jsx` explains how to open a link after signing in.
+- `rasinmvp-web/src/features/app/mockConfig.js` connects the Profile action to the live API.
+- `rasinmvp-web/src/features/app/types.d.ts` describes the two session fields.
+- `api/tests/Feature/AccountEmailVerificationTest.php` exercises signup, ownership, expiry, resend limits and unavailable delivery.
+- `docs/review-workflow-plan.md` records the refund migration and regression results.
 
 ## SMS setup
 

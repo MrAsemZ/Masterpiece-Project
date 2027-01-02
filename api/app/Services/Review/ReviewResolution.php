@@ -8,8 +8,14 @@ use Illuminate\Support\Facades\DB;
 
 class ReviewResolution
 {
+    public function __construct(private VendorRefunds $refunds) {}
+
     public function resolve(User $user, int $id, array $input): Transaction
     {
+        if ($input['action'] === 'record_refund') {
+            return $this->refunds->record($user, $id, (int) $input['original_purchase_id'], $input['revision']);
+        }
+
         return DB::transaction(function () use ($user, $id, $input): Transaction {
             $owner = User::query()->lockForUpdate()->findOrFail($user->id);
             $action = $input['action'];

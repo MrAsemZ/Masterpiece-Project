@@ -25,6 +25,7 @@ class CustomerReview
         private LedgerAccountResolver $accounts,
         private LedgerIntegrityService $integrity,
         private MerchantRules $merchants,
+        private VendorRefunds $refunds,
     ) {}
 
     public function page(User $user, array $filters): array
@@ -71,14 +72,19 @@ class CustomerReview
         }
 
         $bulk = $filters['bulk_eligible'] ?? false;
+        $merchant = isset($filters['merchant']) ? $this->merchants->normalize($filters['merchant']) : null;
         if ($bulk) {
             $query->whereNull('bank_feed_state')->where('amount_cents', '!=', 0)
                 ->withoutOverlap()->whereDoesntHave('journalEntries')
                 ->whereHas('pendingSuggestion', fn ($suggestion) => $suggestion->where('confidence', '>=', ConfidenceBand::HIGH)
-                    ->whereColumn('suggestions.user_id', 'transactions.user_id')
-                    ->where(fn ($category) => $category->whereNull('transactions.category_id')
-                        ->orWhereColumn('transactions.category_id', 'suggestions.suggested_category_id'))
-                    ->whereHas('suggestedCategory', fn ($category) => $category->visibleTo($user)->where('is_active', true)));
+                    ->whereColumn('suggestions.user_id', 'transactions.user_id'))
+                ->where(fn ($choice) => $choice->whereHas('category', fn ($category) => $category->visibleTo($user)->where('is_active', true))
+                    ->orWhere(fn ($suggested) => $suggested->whereNull('category_id')
+                        ->whereHas('pendingSuggestion.suggestedCategory', fn ($category) => $category->visibleTo($user)->where('is_active', true))));
+        } elseif ($merchant !== null) {
+            $query->where('amount_cents', '<', 0)->whereNotNull('merchant')->whereNull('bank_feed_state')
+                ->withoutOverlap()->whereDoesntHave('journalEntries')
+                ->whereDoesntHave('pendingSuggestion', fn ($suggestion) => $suggestion->where('ai_model', 'manual-review'));
         } else {
             $query->withOverlap();
         }
@@ -86,11 +92,11 @@ class CustomerReview
         $query->with(['category', 'pendingSuggestion.suggestedCategory']);
         $perPage = (int) ($filters['per_page'] ?? 25);
         $number = (int) ($filters['page'] ?? 1);
-        $page = $bulk
-            ? $this->eligiblePage($query, $perPage, $number)
+        $page = $bulk || $merchant !== null
+            ? $this->eligiblePage($query, $perPage, $number, $merchant)
             : $query->orderByDesc('id')->paginate($perPage, page: $number);
         SuggestionProgress::attach($page->getCollection());
-        if (! $bulk) {
+        if (! $bulk && $merchant === null) {
             $matches = $user->transactions()->whereKey($page->getCollection()->pluck('possible_overlap')->filter()->unique()->values()->all())
                 ->whereNull('review_resolution')->whereNull('bank_feed_state')
                 ->select(['id', 'account_id', 'merchant', 'description', 'status'])
@@ -98,6 +104,9 @@ class CustomerReview
                 ->get()->keyBy('id');
             foreach ($page->getCollection() as $row) {
                 $row->setRelation('reviewMatch', $matches->get($row->possible_overlap));
+                if (in_array($row->review_resolution, [null, 'reconciliation'], true)) {
+                    $row->refundReview = $this->refunds->review($row);
+                }
                 $category = $row->category ?? $row->pendingSuggestion?->suggestedCategory;
                 if ($category && in_array($row->review_resolution, [null, 'reconciliation'], true)) {
                     $row->approvalBlocker = $this->postingBlocker($row, $category);
@@ -113,15 +122,21 @@ class CustomerReview
         ];
     }
 
-    private function eligiblePage(Builder $query, int $perPage, int $page): LengthAwarePaginator
+    private function eligiblePage(Builder $query, int $perPage, int $page, ?string $merchant): LengthAwarePaginator
     {
         $items = [];
         $total = 0;
         $offset = ($page - 1) * $perPage;
         foreach ($query->lazyByIdDesc(100) as $row) {
-            $category = $row->category ?? $row->pendingSuggestion?->suggestedCategory;
-            if (! $category || $this->postingBlocker($row, $category) !== null) {
-                continue;
+            if ($merchant !== null) {
+                if ($merchant === '' || $this->merchants->normalize($row->merchant) !== $merchant) {
+                    continue;
+                }
+            } else {
+                $category = $row->category ?? $row->pendingSuggestion?->suggestedCategory;
+                if (! $category || $this->postingBlocker($row, $category) !== null) {
+                    continue;
+                }
             }
             if ($total >= $offset && count($items) < $perPage) {
                 $items[] = $row;
@@ -182,24 +197,31 @@ class CustomerReview
         });
     }
 
-    public function categorizePurchases(User $user, array $ids, int $categoryId, array $expected): array
+    public function categorizePurchases(User $user, array $ids, int $categoryId, array $expected, bool $approve = false): array
     {
-        return DB::transaction(function () use ($user, $ids, $categoryId, $expected): array {
+        return DB::transaction(function () use ($user, $ids, $categoryId, $expected, $approve): array {
             $rows = $user->transactions()->withOverlap()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
             abort_unless($rows->count() === count($ids), 404);
-            $category = $this->visibleCategory($user, $categoryId);
+            $category = Category::query()->visibleTo($user)->where('is_active', true)->sharedLock()->findOrFail($categoryId);
             abort_unless($category->kind === 'expense', 422, 'Choose an expense category for matching purchases.');
-            $rows->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()]);
+            $rows->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()])->loadExists('journalEntries');
             $merchant = $this->merchants->normalize($rows->first()->merchant ?? '');
             foreach ($rows as $row) {
                 abort_unless($row->status === 'pending' && $row->review_resolution === null && $row->bank_feed_state === null
-                    && ! $row->possible_overlap && $row->amount_cents < 0 && $merchant !== ''
+                    && ! $row->possible_overlap && ! $row->journal_entries_exists && $row->amount_cents < 0 && $merchant !== ''
+                    && (! $approve || $row->pendingSuggestion?->ai_model !== 'manual-review')
                     && $this->merchants->normalize($row->merchant ?? '') === $merchant
                     && hash_equals(ReviewRevision::for($row), $expected[$row->id] ?? ''), 409,
                     'The selected purchases changed. Refresh the queue and select them again.');
                 $blocker = $this->postingBlocker($row, $category);
                 abort_if($blocker !== null, 422, $blocker);
-                $row->update(['category_id' => $category->id]);
+            }
+            foreach ($rows as $row) {
+                if ($approve) {
+                    $this->approveTransaction($row, $category);
+                } else {
+                    $row->update(['category_id' => $category->id]);
+                }
             }
 
             return $rows->modelKeys();

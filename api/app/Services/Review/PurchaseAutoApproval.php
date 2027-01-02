@@ -2,7 +2,6 @@
 
 namespace App\Services\Review;
 
-use App\Jobs\ApplyPurchaseRules;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Rule;
@@ -10,12 +9,11 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Accounting\UnsupportedPosting;
 use App\Services\AuditLogger;
+use App\Services\Billing\PaidAccess;
 use App\Services\Categorization\MerchantRules;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 class PurchaseAutoApproval
 {
@@ -23,29 +21,19 @@ class PurchaseAutoApproval
         private CustomerReview $review,
         private MerchantRules $merchants,
         private AuditLogger $audit,
+        private PaidAccess $access,
     ) {}
 
-    public function queueRecurring(int $ownerId, iterable $purchases): void
+    public function applyExactPurchases(int $ownerId, iterable $purchases): void
     {
         $rules = $this->activeRules($ownerId)->whereIn('conditions->auto_approval', ['exact', 'recurring'])->get();
-        if ($rules->isEmpty()) {
+        if ($rules->isEmpty() || ! $this->access->allows($ownerId)) {
             return;
         }
-        $ids = [];
         foreach ($purchases as $purchase) {
-            if ($rules->some(fn (Rule $rule) => $this->matchesRecurring($rule, $purchase))) {
-                $ids[] = $purchase->id;
+            if ($rules->some(fn (Rule $rule) => $this->isFuturePurchase($rule, $purchase) && $this->matchesRecurring($rule, $purchase))) {
+                $this->apply($ownerId, $purchase->id, afterAi: false);
             }
-        }
-        foreach (array_chunk($ids, 50) as $chunk) {
-            $this->queue($ownerId, $chunk);
-        }
-    }
-
-    public function queueAfterAi(int $ownerId, int $purchaseId): void
-    {
-        if ($this->activeRules($ownerId)->exists()) {
-            $this->queue($ownerId, [$purchaseId], afterAi: true);
         }
     }
 
@@ -55,17 +43,6 @@ class PurchaseAutoApproval
             && $this->activeRules($purchase->user_id)->where('category_id', $categoryId)
                 ->whereIn('conditions->auto_approval', ['ai_category', 'meals'])->get()
                 ->some(fn (Rule $rule) => $this->isFuturePurchase($rule, $purchase));
-    }
-
-    private function queue(int $ownerId, array $ids, bool $afterAi = false): void
-    {
-        DB::afterCommit(static function () use ($ownerId, $ids, $afterAi): void {
-            try {
-                ApplyPurchaseRules::dispatch($ownerId, $ids, $afterAi);
-            } catch (Throwable) {
-                Log::warning('Automatic approval could not run. Unapproved purchases remain in review.');
-            }
-        });
     }
 
     public function apply(int $ownerId, int $purchaseId, bool $afterAi): void
@@ -85,7 +62,8 @@ class PurchaseAutoApproval
                     return;
                 }
                 $purchase->load(['pendingSuggestion' => fn ($query) => $query->lockForUpdate()]);
-                if (! $purchase->pendingSuggestion || $this->hasBeenEdited($purchase) || $this->possibleDuplicate($owner, $purchase)) {
+                if (! $purchase->pendingSuggestion || $purchase->pendingSuggestion->ai_model === 'manual-review'
+                    || $this->hasBeenEdited($purchase) || $this->possibleDuplicate($owner, $purchase)) {
                     return;
                 }
 

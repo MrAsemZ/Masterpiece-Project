@@ -10,6 +10,7 @@ use App\Services\Billing\PaidAccess;
 use App\Services\Categorization\MerchantRules;
 use App\Services\Categorization\TransactionSuggestion;
 use App\Services\Review\PurchaseAutoApproval;
+use App\Services\Review\VendorRefunds;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -21,6 +22,7 @@ class PlaidSync
         private MerchantRules $rules,
         private PurchaseAutoApproval $automation,
         private PaidAccess $access,
+        private VendorRefunds $refunds,
     ) {}
 
     public function run(int $connectionId): void
@@ -67,7 +69,8 @@ class PlaidSync
                 }
             }
             if ($purchases !== []) {
-                $this->automation->queueRecurring($owner->id, $purchases);
+                $this->automation->applyExactPurchases($owner->id, $purchases);
+                $this->refunds->applyNew($owner, $purchases);
             }
 
             $current->update([

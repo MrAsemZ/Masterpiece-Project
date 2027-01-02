@@ -48,6 +48,8 @@ export function ReviewToolbar({
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      {batch && <ActionButton disabled={batch.locked || batch.loading || !!batch.error || !batch.ready}
+        onClick={event => onBatch('bulk', event.currentTarget)}>Approve high confidence ({batch.ready})</ActionButton>}
       {batch && <Popover.Root open={batchOpen} onOpenChange={setBatchOpen}>
         <Popover.Trigger ref={batchTrigger} className="button button-secondary" disabled={changing}>
           <ListChecks size={16} aria-hidden="true" /> Batch actions <ChevronDown size={13} aria-hidden="true" />
@@ -60,8 +62,6 @@ export function ReviewToolbar({
                 movingFocus.current = false;
               }
             }}>
-            <ActionButton disabled={batch.locked || batch.loading || !!batch.error || !batch.ready}
-              onClick={() => openBatch('bulk')}>Approve high confidence ({batch.ready})</ActionButton>
             {(batch.loading || batch.error || !batch.ready) && <p role="status">
               {batch.loading ? 'Checking which transactions can be approved…'
                 : batch.error ? 'Could not check approvals. Refresh the queue and try again.' : 'No high-confidence transactions are ready to approve.'}

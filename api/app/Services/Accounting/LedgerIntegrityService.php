@@ -50,7 +50,7 @@ class LedgerIntegrityService
         $this->requireMatch($source !== null && $sourceLine !== null && $counter !== null
             && $source->user_id === $transaction->user_id && $counter->user_id === $transaction->user_id
             && in_array($source->type, ['asset', 'liability'], true)
-            && $this->accounts->matches($category, $counter));
+            && $this->accounts->matches($category, $counter, $transaction));
 
         abort_if($transaction->bank_feed_state === 'needs_attention', 409,
             'A posted bank transaction changed. Reconcile it before using these figures.');

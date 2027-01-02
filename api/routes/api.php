@@ -33,10 +33,12 @@ use App\Http\Controllers\Api\TransactionController;
 use App\Http\Middleware\EnsureCustomer;
 use App\Http\Middleware\RequirePaidBookkeeping;
 use App\Models\User;
+use App\Http\Controllers\Auth\AccountEmailVerificationController;
+use App\Services\Auth\AccountEmailDelivery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/user', function (Request $request) {
+Route::get('/user', function (Request $request, AccountEmailDelivery $delivery) {
     $adminId = $request->hasSession() ? $request->session()->get('admin_impersonator_id') : null;
     if ($adminId !== null) {
         $admin = User::query()->find($adminId);
@@ -51,8 +53,13 @@ Route::get('/user', function (Request $request) {
         ]);
     }
 
+    $user = $request->user();
+
     return response()->json([
-        'user' => $request->user()->only(['id', 'name', 'business_name', 'email', 'is_admin']),
+        'user' => $user->only(['id', 'name', 'business_name', 'email', 'is_admin']) + [
+            'email_verified' => $user->hasVerifiedEmail(),
+            'email_verification_available' => ! $user->is_admin && $delivery->available(),
+        ],
         'impersonating' => null,
     ]);
 })->middleware('auth:sanctum')->name('session.user');
@@ -105,6 +112,8 @@ Route::middleware(['auth:sanctum', EnsureCustomer::class])->group(function (): v
     Route::get('/chart-of-accounts', ChartOfAccountsController::class);
     Route::get('/assistant/messages', [ChatController::class, 'index']);
     Route::patch('/profile', [ProfileController::class, 'update']);
+    Route::post('/profile/email-verification', [AccountEmailVerificationController::class, 'send'])
+        ->middleware('throttle:6,1,email-verification-send');
     Route::get('/notifications/daily-digest', [DailyDigestController::class, 'show']);
     Route::patch('/notifications/daily-digest', [DailyDigestController::class, 'update']);
     Route::get('/security/sms', [SmsSecurityController::class, 'show']);

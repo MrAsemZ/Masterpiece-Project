@@ -135,8 +135,50 @@ class ConnectedWorkflowTest extends TestCase
         $this->assertDatabaseCount('journal_lines', 2);
         $this->assertDatabaseHas('transactions', ['id' => $github, 'category_id' => $new, 'status' => 'pending']);
         $row = $this->getJson('/api/review-queue')->json('data.0');
+        $this->getJson('/api/review-queue?bulk_eligible=1')->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.transaction.category_id', $new);
         $user->transactions()->findOrFail($github)->update(['amount_cents' => -456]);
         $this->postJson("/api/review-queue/$github/approve", ['category_id' => $new, 'revision' => $row['revision']])->assertConflict();
+        $fresh = $this->getJson('/api/review-queue?bulk_eligible=1')->assertOk()->json('data.0');
+        $this->postJson('/api/review-queue/approve-bulk', [
+            'transaction_ids' => [$github], 'expected' => [$github => ['category_id' => $new, 'revision' => $fresh['revision']]],
+        ])->assertOk()->assertJsonPath('approved_transaction_ids', [$github]);
+        $this->assertDatabaseHas('transactions', ['id' => $github, 'category_id' => $new, 'status' => 'approved']);
+    }
+
+    public function test_merchant_group_posts_confirmed_purchases_across_pages_and_keeps_credits_in_review(): void
+    {
+        $user = $this->customer();
+        $accountId = $user->accounts()->where('code', '2000')->sole()->id;
+        $rows = array_map(fn ($day) => "2026-01-$day,Air ticket $day,United Airlines,-42.$day", range(10, 20));
+        $rows[] = '2026-01-21,Vendor refund,United Airlines,42.10';
+        $this->postJson('/api/imports', ['account_id' => $accountId, 'file' => UploadedFile::fake()->createWithContent(
+            'travel.csv', "date,description,merchant,amount\n".implode("\n", $rows)."\n",
+        )])->assertAccepted();
+        $category = Category::where('name', 'Travel')->sole();
+        $user->suggestions()->whereHas('transaction', fn ($query) => $query->where('amount_cents', '<', 0))
+            ->update(['confidence' => 74, 'suggested_category_id' => $category->id]);
+        $this->getJson('/api/review-queue?per_page=5')->assertOk()->assertJsonPath('last_page', 3);
+        $this->getJson('/api/review-queue?bulk_eligible=1')->assertOk()->assertJsonPath('total', 0);
+        $group = $this->getJson('/api/review-queue?merchant=united%20%20airlines&per_page=100')
+            ->assertOk()->assertJsonPath('total', 11)->json('data');
+
+        $selected = array_slice($group, 0, 10);
+        $expected = array_column($selected, 'revision');
+        $ids = array_column(array_column($selected, 'transaction'), 'id');
+        $input = ['transaction_ids' => $ids, 'expected' => array_combine($ids, $expected), 'category_id' => $category->id, 'approve' => true];
+        $stale = $input;
+        $stale['expected'][$ids[0]] = str_repeat('0', 64);
+        $this->patchJson('/api/review-queue/categories', $stale)->assertConflict();
+        $this->assertDatabaseCount('journal_entries', 0);
+
+        $this->patchJson('/api/review-queue/categories', $input)->assertOk()
+            ->assertJsonPath('skipped_transaction_ids', [])->assertJsonCount(10, 'approved_transaction_ids');
+        $this->patchJson('/api/review-queue/categories', $input)->assertConflict();
+        $this->getJson('/api/review-queue?merchant=United%20Airlines')->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.transaction.id', $group[10]['transaction']['id']);
+        $this->getJson('/api/review-queue')->assertOk()->assertJsonPath('total', 2);
+        $this->assertDatabaseCount('journal_entries', 10);
     }
 
     public function test_manual_accounts_preserve_history_and_restrict_foreign_or_controlled_changes(): void

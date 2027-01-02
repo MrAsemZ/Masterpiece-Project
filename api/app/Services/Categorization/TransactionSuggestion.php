@@ -5,6 +5,7 @@ namespace App\Services\Categorization;
 use App\Jobs\SuggestWithGemini;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Accounting\VendorRefundLink;
 use App\Services\Review\PurchaseAutoApproval;
 use App\Services\Review\ReviewRevision;
 use App\Services\Gemini\GeminiClient;
@@ -26,11 +27,19 @@ class TransactionSuggestion
 
     public function attributes(Transaction $transaction, Collection $merchantCategories, bool $newPurchase = false): array
     {
+        if (VendorRefundLink::isCredit($transaction)) {
+            return $this->categorizer->suggest($transaction->description, $transaction->merchant, $transaction->amount_cents);
+        }
+
         $match = $this->rules->normalize($transaction->merchant ?? $transaction->description);
         $rule = $merchantCategories->get($match);
+        $bankInput = $transaction->plaid_connection_id !== null ? ReviewRevision::bankInput($transaction) : null;
 
         if ($rule !== null && $transaction->amount_cents !== 0
             && ($rule['kind'] === 'income') === ($transaction->amount_cents > 0)) {
+            if ($newPurchase) {
+                $this->queueRuleConfirmation($transaction, $rule['category_id'], $bankInput);
+            }
             return [
                 'suggested_category_id' => $rule['category_id'],
                 'confidence' => 100,
@@ -41,16 +50,21 @@ class TransactionSuggestion
         }
 
         $result = $this->categorizer->suggest($transaction->description, $transaction->merchant, $transaction->amount_cents);
-        $bankInput = $transaction->plaid_connection_id !== null ? ReviewRevision::bankInput($transaction) : null;
         $keywordCategory = $result['suggested_category_id'];
-        if ($newPurchase && $result['ai_model'] === 'keyword-rules' && $keywordCategory !== null
-            && $this->modelQueueEnabled() && $this->automation->wantsAiConfirmation($transaction, (int) $keywordCategory)) {
-            $this->queueUnmatched([$transaction->id], (int) $transaction->user_id, $bankInput, true, (int) $keywordCategory);
+        if ($newPurchase && $result['ai_model'] === 'keyword-rules' && $keywordCategory !== null) {
+            $this->queueRuleConfirmation($transaction, (int) $keywordCategory, $bankInput);
         } elseif ($this->needsModel($result) && $bankInput !== null && $transaction->category_id === null) {
             $this->queueUnmatched([$transaction->id], (int) $transaction->user_id, $bankInput, $newPurchase);
         }
 
         return $result;
+    }
+
+    private function queueRuleConfirmation(Transaction $transaction, int $categoryId, ?string $bankInput): void
+    {
+        if ($transaction->amount_cents < 0 && $this->modelQueueEnabled() && $this->automation->wantsAiConfirmation($transaction, $categoryId)) {
+            $this->queueUnmatched([$transaction->id], (int) $transaction->user_id, $bankInput, true, $categoryId);
+        }
     }
 
     public function needsModel(array $attributes): bool

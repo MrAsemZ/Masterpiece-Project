@@ -210,7 +210,8 @@ class AccountingTest extends TestCase
         $this->patchJson("/api/review-queue/{$cost->id}/category", ['category_id' => $travel->id])->assertOk();
 
         $candidates = $this->getJson('/api/review-queue?bulk_eligible=1&per_page=100')->assertOk()->json('data');
-        $this->assertSame([$low->id, $income->id], array_column(array_column($candidates, 'transaction'), 'id'));
+        $this->assertSame([$low->id, $cost->id, $income->id], array_column(array_column($candidates, 'transaction'), 'id'));
+        $this->assertSame($travel->id, $candidates[1]['transaction']['category_id']);
 
         $before = AuditLog::count();
         $this->postJson('/api/review-queue/approve-bulk', $this->bulkRequest([$cost->id, $income->id, $refund->id]))->assertConflict();

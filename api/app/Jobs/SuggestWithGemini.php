@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\Billing\PaidAccess;
 use App\Services\Categorization\GeminiCategorizer;
 use App\Services\Categorization\SuggestionProgress;
@@ -55,10 +56,13 @@ class SuggestWithGemini implements ShouldQueue
         }
 
         $snapshot = $this->unmatched();
-        if ($snapshot === null
-            || ($this->keywordCategory !== null && ! app(PurchaseAutoApproval::class)->wantsAiConfirmation($snapshot, $this->keywordCategory))
-            || ($this->bankInput !== null && ! hash_equals($this->bankInput, ReviewRevision::bankInput($snapshot)))
+        if ($snapshot === null || ($this->bankInput !== null && ! hash_equals($this->bankInput, ReviewRevision::bankInput($snapshot)))
             || ($this->revision !== null && ! hash_equals($this->revision, ReviewRevision::for($snapshot)))) {
+            return;
+        }
+        if ($this->keywordCategory !== null && ! app(PurchaseAutoApproval::class)->wantsAiConfirmation($snapshot, $this->keywordCategory)) {
+            SuggestionProgress::record($this->userId, [$this->transactionId], 'manual');
+
             return;
         }
 
@@ -70,6 +74,8 @@ class SuggestWithGemini implements ShouldQueue
             return;
         }
         if ($answer !== null && $this->keywordCategory !== null && (int) $answer['suggested_category_id'] !== $this->keywordCategory) {
+            SuggestionProgress::record($this->userId, [$this->transactionId], 'no_match');
+
             return;
         }
         if ($answer === null) {
@@ -91,11 +97,14 @@ class SuggestWithGemini implements ShouldQueue
 
         // Reacquire locks in review order after the HTTP request, then compare the actual input.
         // A bank change or a customer decision while Gemini was working takes priority.
-        $stored = DB::transaction(function () use ($categorizer, $snapshot, $answer): bool {
+        DB::transaction(function () use ($categorizer, $snapshot, $answer, $access): void {
+            if ($this->newPurchase) {
+                User::query()->whereKey($this->userId)->lockForUpdate()->first();
+            }
             $current = $this->unmatched(lock: true);
             if (! $current || $current->pendingSuggestion->id !== $snapshot->pendingSuggestion->id
                 || $categorizer->input($current) !== $categorizer->input($snapshot)) {
-                return false;
+                return;
             }
 
             $active = Category::query()->whereKey($answer['suggested_category_id'])
@@ -103,15 +112,13 @@ class SuggestWithGemini implements ShouldQueue
             if (! $active) {
                 SuggestionProgress::record($this->userId, [$this->transactionId], 'manual');
 
-                return false;
+                return;
             }
             $current->pendingSuggestion->update($answer);
-
-            return true;
-        });
-        if ($stored && $this->newPurchase) {
-            app(PurchaseAutoApproval::class)->queueAfterAi($this->userId, $this->transactionId);
-        }
+            if ($this->newPurchase && $access->allows($this->userId)) {
+                app(PurchaseAutoApproval::class)->apply($this->userId, $this->transactionId, afterAi: true);
+            }
+        }, attempts: 3);
     }
 
     public function failed(?\Throwable $exception): void
@@ -133,7 +140,8 @@ class SuggestWithGemini implements ShouldQueue
         $suggestedCategory = $suggestion?->suggested_category_id;
         if (! $suggestion || (int) $suggestion->user_id !== $this->userId
             || ($suggestedCategory === null ? null : (int) $suggestedCategory) !== $this->keywordCategory
-            || $suggestion->source !== 'rule' || $suggestion->ai_model !== 'keyword-rules') {
+            || $suggestion->source !== 'rule' || ($suggestion->ai_model !== 'keyword-rules'
+                && ! ($this->newPurchase && $this->keywordCategory !== null && $suggestion->ai_model === 'merchant-rules'))) {
             return null;
         }
 

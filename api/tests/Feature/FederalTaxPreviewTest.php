@@ -245,8 +245,10 @@ final class FederalTaxPreviewTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $this->withHeader('Origin', 'http://localhost:5173')->actingAs($admin, 'web');
         $this->getJson('/api/tax-estimate'.self::QUERY)->assertForbidden();
+        $this->flushSession();
+        Auth::forgetGuards();
         $this->actingAs($this->customer, 'web')->withSession(['admin_impersonator_id' => $admin->id]);
-        $this->getJson('/api/tax-estimate'.self::QUERY)->assertForbidden();
+        $this->getJson('/api/tax-estimate'.self::QUERY)->assertForbidden()->assertJsonPath('message', 'Customer impersonation is paused.');
         $this->postJson('/api/tax-payments', ['amount_cents' => 100, 'tax_year' => 2026, 'paid_on' => '2026-09-15'])
             ->assertForbidden();
         $this->assertDatabaseCount('tax_payments', 0);

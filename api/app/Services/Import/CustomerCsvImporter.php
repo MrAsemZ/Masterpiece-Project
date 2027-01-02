@@ -5,6 +5,8 @@ namespace App\Services\Import;
 use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\Categorization\MerchantRules;
+use App\Services\Review\PurchaseAutoApproval;
+use App\Services\Review\VendorRefunds;
 use App\Services\TransactionFingerprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,8 @@ class CustomerCsvImporter
         private CsvTransactionReader $reader,
         private CsvChunkWriter $writer,
         private MerchantRules $merchantRules,
+        private PurchaseAutoApproval $automation,
+        private VendorRefunds $refunds,
     ) {}
 
     public function import(User $customer, int $accountId, UploadedFile $file): ImportBatch
@@ -57,6 +61,11 @@ class CustomerCsvImporter
             $merchantCategories = $new === [] ? collect() : $this->merchantRules->categoriesFor($customer);
             foreach (array_chunk($new, 250, true) as $chunk) {
                 $this->writer->write($batch, $chunk, $merchantCategories);
+            }
+            if ($new !== []) {
+                $transactions = $customer->transactions()->where('import_batch_id', $batch->id);
+                $this->automation->applyExactPurchases($customer->id, (clone $transactions)->where('amount_cents', '<', 0)->lazyById(250));
+                $this->refunds->applyNew($customer, $transactions->where('amount_cents', '>', 0)->lazyById(250));
             }
 
             return $batch;

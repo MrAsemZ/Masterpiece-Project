@@ -46,7 +46,7 @@ final class SuggestionProgress
 
     public static function attach(Collection $rows): void
     {
-        $keys = $rows->filter(fn ($row) => self::eligible($row))
+        $keys = $rows->filter(fn ($row) => self::ruleSuggestionPending($row))
             ->map(fn ($row) => self::key($row->user_id, $row->id))->values()->all();
         try {
             $states = $keys ? Cache::many($keys) : [];
@@ -61,19 +61,24 @@ final class SuggestionProgress
 
     public static function eligible(Transaction $row): bool
     {
+        return self::ruleSuggestionPending($row) && $row->pendingSuggestion->suggested_category_id === null;
+    }
+
+    private static function ruleSuggestionPending(Transaction $row): bool
+    {
         $suggestion = $row->pendingSuggestion;
 
         return $row->status === 'pending' && $row->category_id === null && $row->review_resolution === null
             && $row->bank_feed_state !== 'removed' && $suggestion !== null
             && (int) $suggestion->user_id === (int) $row->user_id
-            && $suggestion->source === 'rule' && $suggestion->ai_model === 'keyword-rules'
-            && $suggestion->suggested_category_id === null;
+            && $suggestion->source === 'rule' && in_array($suggestion->ai_model, ['keyword-rules', 'merchant-rules'], true);
     }
 
     public static function state(Transaction $row): string
     {
         return match (true) {
             $row->category_id !== null => 'assigned',
+            self::busy($row->suggestionProgress) => $row->suggestionProgress,
             $row->pendingSuggestion?->suggested_category_id !== null => 'suggested',
             ! self::eligible($row) => 'manual',
             default => $row->suggestionProgress ?? 'unknown',

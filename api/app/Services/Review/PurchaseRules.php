@@ -87,7 +87,7 @@ class PurchaseRules
             if ($enabled) {
                 abort_unless($rule->category?->is_active && $rule->category->is_reviewed, 409,
                     'Choose an active, reviewed category before enabling a rule.');
-                $conditions['first_purchase_date'] = now('UTC')->addDay()->toDateString();
+                $conditions['first_purchase_date'] = now('UTC')->toDateString();
                 $conditions['after_transaction_id'] = (int) $owner->transactions()->max('id');
             }
             $rule->update(['is_active' => $enabled, 'conditions' => $conditions]);

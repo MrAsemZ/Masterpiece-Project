@@ -23,6 +23,7 @@ class ReviewQueueController extends Controller
             'source' => ['sometimes', 'in:ai,rule,none'],
             'confidence_band' => ['sometimes', 'in:low,medium,high'],
             'bulk_eligible' => ['sometimes', 'boolean'],
+            'merchant' => ['sometimes', 'string', 'max:255', 'prohibits:bulk_eligible,resolution'],
             'account_id' => ['sometimes', 'integer', 'min:1'],
             'resolution' => ['sometimes', 'in:reconciliation,excluded', 'prohibits:bulk_eligible,confidence_band,source'],
             'page' => ['sometimes', 'integer', 'min:1'],
@@ -79,22 +80,29 @@ class ReviewQueueController extends Controller
             'category_id' => ['required', 'integer', 'min:1'],
             'expected' => ['required', 'array', 'min:2', 'max:100'],
             'expected.*' => ['required', 'string', 'size:64'],
+            'approve' => ['sometimes', 'boolean'],
         ]);
         abort_if(array_diff($data['transaction_ids'], array_keys($data['expected']))
             || count($data['transaction_ids']) !== count($data['expected']), 422, 'Review all selected transactions again.');
 
-        return response()->json(['updated_transaction_ids' => $review->categorizePurchases(
-            $request->user(), array_map('intval', $data['transaction_ids']), (int) $data['category_id'], $data['expected'],
-        )]);
+        $approve = (bool) ($data['approve'] ?? false);
+        $ids = $review->categorizePurchases(
+            $request->user(), array_map('intval', $data['transaction_ids']), (int) $data['category_id'], $data['expected'], $approve,
+        );
+
+        return response()->json($approve
+            ? ['approved_transaction_ids' => $ids, 'skipped_transaction_ids' => []]
+            : ['updated_transaction_ids' => $ids]);
     }
 
     public function resolve(Request $request, int $transaction, ReviewResolution $resolutions): JsonResponse
     {
         $data = $request->validate([
-            'action' => ['required', 'in:duplicate,match_existing,zero_amount,reconciliation,restore,change_source'],
+            'action' => ['required', 'in:duplicate,match_existing,zero_amount,reconciliation,restore,change_source,record_refund'],
             'revision' => ['required', 'string', 'size:64'],
             'account_id' => ['required_if:action,change_source', 'integer', 'min:1'],
             'duplicate_of_transaction_id' => ['required_if:action,duplicate,match_existing', 'integer', 'min:1'],
+            'original_purchase_id' => ['required_if:action,record_refund', 'integer', 'min:1'],
         ]);
 
         return response()->json(['transaction' => TransactionResource::make(
